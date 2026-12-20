@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AceForge · 線上德州撲克對戰與策略分析平台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: { 950: "#070b12", 900: "#0c1220", 800: "#121a2b", 700: "#1a2438" },
+            felt: { 900: "#063322", 700: "#0b5c3c", 500: "#12a06a", 400: "#1dd48a" },
+            gold: { 400: "#f5d06a", 500: "#e8b84a", 600: "#c9922a" }
+          },
+          fontFamily: {
+            display: ["Segoe UI", "Noto Sans TC", "Microsoft JhengHei", "sans-serif"]
+          },
+          boxShadow: {
+            table: "0 0 0 10px #1a1408, 0 0 0 14px #c9922a, 0 40px 80px rgba(0,0,0,.55)",
+            glow: "0 0 40px rgba(29,212,138,.18)"
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body { background: #070b12; }
+    .card-face {
+      width: 58px; height: 82px; border-radius: 8px;
+      background: linear-gradient(180deg, #fff, #f3f0e8);
+      box-shadow: 0 8px 16px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.08);
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 6px 7px; font-weight: 800; user-select: none;
+    }
+    .card-face.sm { width: 42px; height: 60px; font-size: 12px; padding: 4px 5px; }
+    .card-back {
+      width: 58px; height: 82px; border-radius: 8px;
+      background: repeating-linear-gradient(45deg, #1c3f78 0 6px, #16325e 6px 12px);
+      box-shadow: 0 8px 16px rgba(0,0,0,.35);
+      border: 2px solid #d4b45a;
+    }
+    .card-back.sm { width: 42px; height: 60px; }
+    .card-slot {
+      width: 58px; height: 82px; border-radius: 8px;
+      border: 1.5px dashed rgba(255,255,255,.22);
+      background: rgba(0,0,0,.18);
+    }
+    .card-slot.sm { width: 42px; height: 60px; }
+    .felt-bg {
+      background: radial-gradient(ellipse at center, #147a4e 0%, #0b5c3c 42%, #063322 100%);
+    }
+    .scanline { background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px); background-size: 100% 4px; }
+    .chip {
+      width: 24px; height: 24px; border-radius: 999px;
+      background: radial-gradient(circle at 35% 30%, #ffe08a, #c9922a 55%, #8a6418);
+      box-shadow: inset 0 0 0 3px rgba(255,255,255,.25), 0 4px 8px rgba(0,0,0,.4);
+    }
+    .seat-pulse { animation: pulseRing 2.2s ease-in-out infinite; }
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(232,184,74,.5); }
+      50% { box-shadow: 0 0 0 9px rgba(232,184,74,0); }
+    }
+    .toast-in { animation: toastIn .28s ease; }
+    @keyframes toastIn {
+      from { transform: translateY(10px); opacity: 0; }
+      to { transform: none; opacity: 1; }
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: #2a3a55; border-radius: 99px; }
+    .view { display: none !important; }
+    .view.active { display: block !important; }
+    .poker-grid {
+      display: grid;
+      grid-template-columns: minmax(150px, 210px) minmax(280px, 1fr) minmax(150px, 210px);
+      grid-template-rows: auto 1fr auto;
+      gap: 8px 12px;
+      min-height: 520px;
+      align-items: center;
+      justify-items: center;
+    }
+    .poker-grid .seat-top { grid-column: 2; grid-row: 1; }
+    .poker-grid .seat-left { grid-column: 1; grid-row: 2; }
+    .poker-grid .board { grid-column: 2; grid-row: 2; }
+    .poker-grid .seat-right { grid-column: 3; grid-row: 2; }
+    .poker-grid .seat-bottom { grid-column: 2; grid-row: 3; }
+    @media (max-width: 860px) {
+      .poker-grid {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: auto auto auto auto;
+        min-height: 0;
+      }
+      .poker-grid .seat-top { grid-column: 1 / -1; grid-row: 1; }
+      .poker-grid .board { grid-column: 1 / -1; grid-row: 2; }
+      .poker-grid .seat-left { grid-column: 1; grid-row: 3; }
+      .poker-grid .seat-right { grid-column: 2; grid-row: 3; }
+      .poker-grid .seat-bottom { grid-column: 1 / -1; grid-row: 4; }
+    }
+  </style>
+</head>
+<body class="font-display text-slate-100 min-h-screen antialiased">
+  <div class="min-h-screen bg-gradient-to-br from-ink-950 via-ink-900 to-[#0a1a16]">
+    <header class="sticky top-0 z-40 border-b border-white/10 bg-ink-950/85 backdrop-blur-xl">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+        <div class="flex items-center gap-3 mr-2 shrink-0 cursor-pointer" onclick="setTab('room')">
+          <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-felt-400 to-felt-700 grid place-items-center font-black text-ink-950 shadow-glow">♠</div>
+          <div>
+            <div class="text-sm tracking-[0.22em] text-gold-400 font-semibold">ACEFORGE</div>
+            <div class="text-[11px] text-slate-400 -mt-0.5">FastAPI · SQLite · WebSocket 實戰版</div>
+          </div>
+        </div>
+        <nav class="flex flex-1 gap-1.5 overflow-x-auto min-w-0" id="tabBar"></nav>
+        <div class="ml-auto flex items-center gap-2.5 text-sm shrink-0">
+          <div class="hidden sm:flex items-center gap-2 rounded-full border border-gold-500/30 bg-gold-500/10 px-3 py-1">
+            <div class="chip"></div>
+            <span class="text-gold-400 font-semibold" id="bankrollLabel">$0</span>
+          </div>
+          <button onclick="openAuthModal()" class="text-right leading-tight hover:bg-white/5 px-2.5 py-1 rounded-xl transition">
+            <div class="font-semibold" id="playerNameLabel">未登入</div>
+            <div class="text-[11px] text-emerald-300" id="playerSubLabel">點擊登入</div>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <section id="view-room" class="view active space-y-6"></section>
+      <section id="view-game" class="view space-y-4"></section>
+      <section id="view-history" class="view space-y-4"></section>
+      <section id="view-analyzer" class="view space-y-6"></section>
+      <section id="view-admin" class="view space-y-6"></section>
+    </main>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden"></div>
+
+  <script>
+    const SUITS = { s: "♠", h: "♥", d: "♦", c: "♣" };
+    const SUIT_COLOR = { s: "#0f172a", h: "#c81e1e", d: "#c81e1e", c: "#0f172a" };
+
+    const state = {
+      tab: "room",
+      token: localStorage.getItem("aceforge_token") || null,
+      player: null,
+      rooms: [],
+      currentRoomId: null,
+      game: null,
+      ws: null,
+      latencyMs: null,
+      raiseAmount: 200,
+      hands: [],
+      selectedHandId: null,
+      replayStep: -1,
+      replayTimer: null,
+      analyzer: null,
+      adminData: null,
+      charts: { radar: null, line: null }
+    };
+
+    function getTabs() {
+      const base = [
+        { id: "room", label: "房間大廳", sub: "Room" },
+        { id: "game", label: "UC1 即時對戰", sub: "PokerGame" },
+        { id: "history", label: "UC2 歷史回放", sub: "HandHistory" },
+        { id: "analyzer", label: "UC3 策略分析", sub: "StrategyAnalyzer" }
+      ];
+      if (state.player && state.player.is_admin) {
+        base.push({ id: "admin", label: "管理員後台", sub: "Admin" });
+      }
+      return base;
+    }
+
+    const fmt = (n) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n || 0)).toLocaleString("en-US");
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+
+    function cardHtml(card, sm = false) {
+      if (!card) return `<div class="card-slot ${sm ? "sm" : ""}"></div>`;
+      const color = SUIT_COLOR[card.s];
+      const suit = SUITS[card.s];
+      return `<div class="card-face ${sm ? "sm" : ""}" style="color:${color}">
+        <div class="leading-none">${card.r}<span class="text-[13px]">${suit}</span></div>
+        <div class="text-right text-lg leading-none">${suit}</div>
+      </div>`;
+    }
+    const backs = (n, sm = false) => Array.from({ length: n }, () => `<div class="card-back ${sm ? "sm" : ""}"></div>`).join("");
+
+    function showBanner(msg, isError = false) {
+      const el = document.getElementById("toastBanner");
+      el.className = `fixed bottom-5 right-5 z-50 toast-in px-4 py-2.5 rounded-xl border text-sm font-medium shadow-xl ${
+        isError ? "bg-rose-950/95 border-rose-400/40 text-rose-200" : "bg-emerald-950/95 border-emerald-400/40 text-emerald-200"
+      }`;
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(window.__bannerTimer);
+      window.__bannerTimer = setTimeout(() => el.classList.add("hidden"), 2800);
+    }
+
+    function openModal(html) {
+      document.getElementById("modalRoot").innerHTML = `<div class="fixed inset-0 z-50 grid place-items-center bg-black/65 px-4 backdrop-blur-sm">
+        <div class="toast-in max-w-lg w-full rounded-2xl border border-gold-500/30 bg-ink-800 p-6 shadow-2xl max-h-[90vh] overflow-y-auto">${html}</div>
+      </div>`;
+    }
+    function closeModal() { document.getElementById("modalRoot").innerHTML = ""; }
+
+    async function api(path, opts = {}) {
+      const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+      if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+      const res = await fetch(path, { ...opts, headers });
+      let data = {};
+      try { data = await res.json(); } catch {}
+      if (!res.ok) {
+        throw new Error(data.detail || `請求失敗 (${res.status})`);
+      }
+      return data;
+    }
+
+    /* ========== 導覽與分頁 ========== */
+    function renderTabs() {
+      const tabs = getTabs();
+      document.getElementById("tabBar").innerHTML = tabs.map((t) => {
+        const on = state.tab === t.id;
+        return `<button onclick="setTab('${t.id}')" class="px-3 py-2 rounded-xl text-left whitespace-nowrap shrink-0 transition ${
+          on ? "bg-felt-700 text-white shadow-glow" : "text-slate-300 hover:bg-white/5"
+        }">
+          <div class="text-sm font-semibold">${t.label}</div>
+          <div class="text-[10px] ${on ? "text-emerald-100/80" : "text-slate-500"}">${t.sub}</div>
+        </button>`;
+      }).join("");
+      document.getElementById("bankrollLabel").textContent = state.player ? fmt(state.player.chips) : "$0";
+      document.getElementById("playerNameLabel").textContent = state.player ? state.player.username : "未登入";
+      document.getElementById("playerSubLabel").textContent = state.player
+        ? `${state.player.player_id}${state.player.is_admin ? " · 管理員" : " · 已連線"}`
+        : "點擊登入 / 註冊";
+    }
+
+    async function setTab(id) {
+      stopReplayTimer();
+      state.tab = id;
+      ["room", "game", "history", "analyzer", "admin"].forEach((k) => {
+        const el = document.getElementById("view-" + k);
+        if (el) el.classList.toggle("active", k === id);
+      });
+      renderTabs();
+      if (id === "room") await loadRooms();
+      if (id === "game") renderGame();
+      if (id === "history") await loadHistory();
+      if (id === "analyzer") await loadAnalyzer();
+      if (id === "admin") await loadAdmin();
+    }
+
+    /* ========== 登入與註冊 ========== */
+    function openAuthModal(mode = "login") {
+      if (state.player && mode === "login") {
+        openModal(`
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-xl font-bold">帳號資訊</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
+          </div>
+          <div class="rounded-xl bg-ink-900/70 border border-white/10 p-4 space-y-1.5 text-sm mb-4">
+            <div>玩家名稱：<span class="font-bold text-white">${esc(state.player.username)}</span></div>
+            <div>玩家 ID：<span class="font-mono text-gold-400">${esc(state.player.player_id)}</span></div>
+            <div>目前籌碼：<span class="font-bold text-gold-400">${fmt(state.player.chips)}</span></div>
+            <div>權限：<span class="text-emerald-300">${state.player.is_admin ? "管理員 (Admin)" : "一般玩家"}</span></div>
+          </div>
+          <div class="flex flex-wrap gap-2 mb-4">
+            <button onclick="quickLogin('demo','demo1234')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">切換 demo</button>
+            <button onclick="quickLogin('alice','alice1234')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">切換 alice（雙開對戰）</button>
+            <button onclick="quickLogin('admin','admin1234')" class="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/30 hover:bg-amber-500/30 text-xs text-amber-200">切換 admin（後台）</button>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="doLogout()" class="flex-1 py-2.5 rounded-xl bg-rose-600/80 hover:bg-rose-500 font-bold">登出</button>
+            <button onclick="closeModal()" class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15">關閉</button>
+          </div>
+        `);
+        return;
+      }
+      const isReg = mode === "register";
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-xl font-bold">${isReg ? "註冊新帳號" : "登入 AceForge"}</h3>
+          <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
+        </div>
+        <div class="space-y-3">
+          <input id="authUser" placeholder="帳號名稱" class="w-full rounded-xl bg-ink-900 border border-white/15 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400" />
+          <input id="authPass" type="password" placeholder="密碼（至少 4 碼）" class="w-full rounded-xl bg-ink-900 border border-white/15 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400" />
+          <button onclick="submitAuth('${mode}')" class="w-full py-2.5 rounded-xl bg-felt-500 hover:bg-felt-400 text-ink-950 font-bold">${isReg ? "建立帳號（送 $15,000）" : "登入"}</button>
+        </div>
+        <div class="mt-4 pt-4 border-t border-white/10 space-y-2">
+          <div class="text-xs text-slate-400">展示用快速登入：</div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="quickLogin('demo','demo1234')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">demo（含 60 局範例）</button>
+            <button onclick="quickLogin('alice','alice1234')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">alice（雙分頁對戰）</button>
+            <button onclick="quickLogin('admin','admin1234')" class="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/30 text-amber-200 text-xs">admin（管理員後台）</button>
+          </div>
+          <div class="text-xs text-slate-400 pt-1">
+            ${isReg
+              ? `已有帳號？<button onclick="openAuthModal('login')" class="text-emerald-300 underline">返回登入</button>`
+              : `沒有帳號？<button onclick="openAuthModal('register')" class="text-emerald-300 underline">免費註冊</button>`}
+          </div>
+        </div>
+      `);
+    }
+
+    async function submitAuth(mode) {
+      const username = document.getElementById("authUser").value.trim();
+      const password = document.getElementById("authPass").value;
+      try {
+        const res = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ username, password })
+        });
+        state.token = res.token;
+        state.player = res.player;
+        localStorage.setItem("aceforge_token", res.token);
+        closeModal();
+        showBanner(`歡迎回來，${res.player.username}！`);
+        renderTabs();
+        await setTab("room");
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    async function quickLogin(username, password) {
+      try {
+        const res = await api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ username, password })
+        });
+        state.token = res.token;
+        state.player = res.player;
+        state.game = null;
+        if (state.ws) { state.ws.close(); state.ws = null; }
+        localStorage.setItem("aceforge_token", res.token);
+        closeModal();
+        showBanner(`已登入帳號：${res.player.username}`);
+        renderTabs();
+        await setTab("room");
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    async function doLogout() {
+      try { await api("/api/auth/logout", { method: "POST" }); } catch {}
+      state.token = null;
+      state.player = null;
+      state.game = null;
+      if (state.ws) { state.ws.close(); state.ws = null; }
+      localStorage.removeItem("aceforge_token");
+      closeModal();
+      renderTabs();
+      renderRoom();
+    }
+
+    async function claimReward() {
+      if (!state.player) return openAuthModal("login");
+      try {
+        const res = await api("/api/player/daily-reward", { method: "POST" });
+        state.player.chips = res.chips;
+        renderTabs();
+        renderRoom();
+        showBanner(res.message, !res.claimed);
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    /* ========== 房間大廳 ========== */
+    async function loadRooms() {
+      try {
+        const t0 = performance.now();
+        const data = await api("/api/rooms");
+        state.latencyMs = Math.round(performance.now() - t0);
+        state.rooms = data.rooms || [];
+      } catch (e) {
+        showBanner("無法連線至後端 API：" + e.message, true);
+      }
+      renderRoom();
+    }
+
+    function renderRoom() {
+      const p = state.player;
+      const lat = state.latencyMs !== null ? `${state.latencyMs}ms` : "檢測中";
+      document.getElementById("view-room").innerHTML = `
+        <div class="grid lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 rounded-2xl border border-white/10 bg-ink-800/70 p-5 scanline">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-xs tracking-widest text-gold-400">PLAYER PROFILE · SQLITE</div>
+                <h1 class="text-2xl font-bold mt-1">${p ? esc(p.username) : "訪客"} <span class="text-slate-400 text-base font-medium">${p ? esc(p.player_id) : "尚未登入"}</span></h1>
+                <p class="text-slate-400 text-sm mt-1">總籌碼 <span class="text-gold-400 font-semibold">${p ? fmt(p.chips) : "$0"}</span> · 真實資料庫即時同步</p>
+                <div class="flex flex-wrap gap-2 mt-3">
+                  ${p
+                    ? `<button onclick="claimReward()" class="px-3 py-1.5 rounded-lg bg-gold-500/20 border border-gold-400/40 text-gold-300 text-xs font-semibold hover:bg-gold-500/30">🎁 領取每日獎勵 (+$1,000)</button>
+                       <button onclick="openCreateRoomModal()" class="px-3 py-1.5 rounded-lg bg-felt-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-semibold hover:bg-felt-500/30">＋ 建立房間（支援私人密碼房）</button>
+                       <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-slate-300 text-xs hover:bg-white/10">📄 後端 Swagger API (/docs)</a>
+                       <button onclick="openLanModal()" class="px-3 py-1.5 rounded-lg bg-sky-500/15 border border-sky-400/35 text-sky-200 text-xs font-semibold hover:bg-sky-500/25">📱 跨裝置連線網址</button>`
+                    : `<button onclick="openAuthModal('login')" class="px-4 py-2 rounded-xl bg-felt-500 text-ink-950 text-xs font-bold">登入 / 註冊開始遊戲</button>`
+                  }
+                </div>
+              </div>
+              <div class="flex flex-col gap-2">
+                <span class="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 text-xs text-emerald-300">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>後端延遲：${lat} (&lt;500ms)
+                </span>
+                <span class="inline-flex items-center gap-2 rounded-full bg-sky-500/15 border border-sky-400/30 px-3 py-1 text-xs text-sky-300">
+                  <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>SHA-256 Commit-Reveal RNG：已啟用
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="rounded-2xl border border-white/10 bg-gradient-to-br from-felt-700/40 to-ink-800 p-5">
+            <div class="text-xs text-slate-400">公平性憑證與架構</div>
+            <div class="mt-2 font-mono text-[11px] text-emerald-300 break-all">UML: Player · Room · PokerGame · HandHistory · StrategyAnalyzer</div>
+            <div class="mt-3 text-sm text-slate-300">每手開局先產生 SHA-256 雜湊承諾（Commit），攤牌後公開原始 Seed 供驗證。開兩個分頁分別登入 <code class="text-gold-400">demo</code> 與 <code class="text-gold-400">alice</code> 即可即時雙人對戰！</div>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">選擇盲注級別加入牌桌（共 ${state.rooms.length} 間）</h2>
+            <button onclick="loadRooms()" class="text-xs text-slate-400 hover:text-white">↻ 重新整理</button>
+          </div>
+          <div class="grid md:grid-cols-3 gap-4">
+            ${state.rooms.map((r) => `
+              <article class="rounded-2xl border border-white/10 bg-ink-800/80 overflow-hidden hover:border-gold-500/40 transition">
+                <div class="h-1.5 bg-gradient-to-r ${r.accent}"></div>
+                <div class="p-5 space-y-4">
+                  <div class="flex justify-between items-start gap-2">
+                    <div>
+                      <div class="text-xl font-bold">${esc(r.name)} ${r.is_private ? '<span class="text-xs align-middle text-fuchsia-300">🔒</span>' : ''}</div>
+                      <div class="text-gold-400 font-semibold mt-1">盲注 ${esc(r.blinds)}</div>
+                    </div>
+                    <span class="text-xs rounded-full bg-white/5 px-2.5 py-1 text-slate-300">${r.active_humans} 真人在線</span>
+                  </div>
+                  <p class="text-sm text-slate-400">${esc(r.tag)} · 買入 ${fmt(r.buy_in)}</p>
+                  <ul class="text-xs text-slate-400 space-y-1">
+                    <li>· WebSocket 即時狀態同步</li>
+                    <li>· 空位自動補 AI 機器人可單人 Demo</li>
+                    <li>· 結束自動寫入 SQLite HandHistory</li>
+                  </ul>
+                  <div class="flex gap-2">
+                    <button onclick="joinRoom('${r.room_id}', ${r.is_private})" class="flex-1 py-2.5 rounded-xl bg-felt-500 hover:bg-felt-400 text-ink-950 font-bold transition">加入牌桌</button>
+                    ${(!r.is_default && state.player && (r.created_by === state.player.player_id || state.player.is_admin))
+                      ? `<button onclick="deleteRoom('${r.room_id}', '${esc(r.name)}')" title="刪除房間" class="px-3.5 py-2.5 rounded-xl bg-rose-600/20 border border-rose-400/35 text-rose-300 hover:bg-rose-600/40 font-semibold text-sm transition">刪除</button>`
+                      : ""}
+                  </div>
+                </div>
+              </article>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+
+    async function openLanModal() {
+      try {
+        const info = await api("/api/network-info");
+        openModal(`
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-bold">📱 同網路跨裝置連線</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
+          </div>
+          <p class="text-sm text-slate-300 mb-3">確認手機、平板或組員筆電與這台電腦連在<b class="text-white">同一個 Wi-Fi</b>，在瀏覽器輸入以下網址：</p>
+          <div class="rounded-xl bg-ink-950 border border-sky-400/35 p-3.5 flex items-center justify-between gap-2 mb-4">
+            <span class="font-mono text-sky-300 text-sm break-all" id="lanUrlText">${esc(info.lan_url)}</span>
+            <button onclick="navigator.clipboard.writeText('${esc(info.lan_url)}').then(()=>showBanner('已複製連線網址！'))" class="shrink-0 px-3 py-1.5 rounded-lg bg-sky-500/25 border border-sky-400/40 text-sky-200 text-xs font-semibold hover:bg-sky-500/35">複製</button>
+          </div>
+          <ul class="text-xs text-slate-400 space-y-1.5 mb-4">
+            <li>• 兩台裝置各自登入不同帳號（如 <code class="text-gold-400">demo</code> 與 <code class="text-gold-400">alice</code>）</li>
+            <li>• 進入同一個房間後，任一方點右上角「<b class="text-slate-200">下一手牌 ↻</b>」即可同時入桌對戰</li>
+            <li>• 若連不上請確認 Windows 防火牆允許 Python / 8000 埠，或改連手機熱點</li>
+          </ul>
+          <button onclick="closeModal()" class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15">關閉</button>
+        `);
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    function openCreateRoomModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-xl font-bold">建立新牌桌（支援私人房）</h3>
+          <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
+        </div>
+        <div class="space-y-3 text-sm">
+          <div>
+            <label class="text-xs text-slate-400">房間名稱</label>
+            <input id="rmName" placeholder="例如：期末 Demo 私人桌" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none focus:border-emerald-400" />
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="text-xs text-slate-400">小盲 SB</label>
+              <input id="rmSb" type="number" value="25" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">大盲 BB</label>
+              <input id="rmBb" type="number" value="50" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">買入籌碼</label>
+              <input id="rmBuy" type="number" value="3000" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="text-xs text-slate-400">房間密碼（選填，留空為公開房）</label>
+            <input id="rmPwd" type="password" placeholder="輸入密碼設為私人房" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none" />
+          </div>
+          <button onclick="createRoom()" class="w-full py-2.5 rounded-xl bg-felt-500 hover:bg-felt-400 text-ink-950 font-bold">建立房間</button>
+        </div>
+      `);
+    }
+
+    async function createRoom() {
+      const name = document.getElementById("rmName").value.trim() || "自訂牌桌";
+      const small_blind = Number(document.getElementById("rmSb").value) || 25;
+      const big_blind = Number(document.getElementById("rmBb").value) || 50;
+      const buy_in = Number(document.getElementById("rmBuy").value) || 3000;
+      const password = document.getElementById("rmPwd").value.trim() || null;
+      try {
+        const res = await api("/api/rooms", {
+          method: "POST",
+          body: JSON.stringify({ name, small_blind, big_blind, buy_in, max_players: 6, password })
+        });
+        closeModal();
+        showBanner(`已建立房間：${res.room.name}`);
+        await loadRooms();
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+
+    async function deleteRoom(roomId, roomName) {
+      if (!window.confirm(`確定要刪除房間「${roomName}」嗎？`)) return;
+      try {
+        await api(`/api/rooms/${roomId}`, { method: "DELETE" });
+        if (state.currentRoomId === roomId) {
+          state.currentRoomId = null;
+          state.game = null;
+          if (state.ws) { state.ws.close(); state.ws = null; }
+        }
+        showBanner(`已刪除房間：${roomName}`);
+        await loadRooms();
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    async function joinRoom(roomId, isPrivate) {
+      if (!state.player) return openAuthModal("login");
+      let password = null;
+      if (isPrivate) {
+        password = window.prompt("此為私人房，請輸入房間密碼：");
+        if (password === null) return;
+      }
+      try {
+        const res = await api(`/api/rooms/${roomId}/join`, {
+          method: "POST",
+          body: JSON.stringify({ password })
+        });
+        state.currentRoomId = roomId;
+        state.game = res.game;
+        state.raiseAmount = Math.max(res.game.min_raise, res.game.big_blind * 2);
+        connectWebSocket(roomId);
+        await setTab("game");
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    function connectWebSocket(roomId) {
+      if (state.ws) { state.ws.close(); state.ws = null; }
+      if (!state.token) return;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws/rooms/${roomId}?token=${encodeURIComponent(state.token)}`);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: "ping", ts: Date.now() }));
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "pong" && msg.ts) {
+          state.latencyMs = Date.now() - msg.ts;
+          const badge = document.getElementById("wsLatencyBadge");
+          if (badge) badge.textContent = `WS 延遲 ${state.latencyMs}ms`;
+        } else if (msg.type === "game_state") {
+          const prevFinished = state.game && state.game.status === "finished";
+          state.game = msg.game;
+          if (state.player && typeof msg.bankroll === "number") {
+            state.player.chips = msg.bankroll;
+            renderTabs();
+          }
+          if (state.tab === "game") renderGame();
+          if (!prevFinished && msg.game.status === "finished") {
+            showShowdownModal(msg.game);
+          }
+        } else if (msg.type === "error") {
+          showBanner(msg.message, true);
+        }
+      };
+      ws.onclose = () => { if (state.ws === ws) state.ws = null; };
+      state.ws = ws;
+    }
+
+    /* ========== UC1 即時牌局對戰 ========== */
+    function renderGame() {
+      const g = state.game;
+      if (!g || !state.player) {
+        document.getElementById("view-game").innerHTML = `
+          <div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center">
+            <p class="text-slate-300 mb-4">${state.player ? "尚未加入牌桌，請先從大廳選擇房間。" : "請先登入帳號後再加入牌桌。"}</p>
+            <button onclick="${state.player ? "setTab('room')" : "openAuthModal('login')"}" class="px-5 py-2.5 rounded-xl bg-felt-500 text-ink-950 font-bold">
+              ${state.player ? "前往房間大廳" : "立即登入"}
+            </button>
+          </div>`;
+        return;
+      }
+
+      const streetLabel = { preflop: "翻牌前 Preflop", flop: "翻牌 Flop", turn: "轉牌 Turn", river: "河牌 River", showdown: "攤牌 Showdown" }[g.street] || g.street;
+      const mySeat = g.seats.find(s => s.id === state.player.player_id) || g.seats[0];
+      const others = g.seats.filter(s => s.id !== mySeat.id);
+      const seatLeft = others[0];
+      const seatTop = others[1];
+      const seatRight = others[2];
+
+      const canAct = g.is_my_turn && g.status === "playing";
+      const callLabel = g.to_call > 0 ? `跟注 (Call ${fmt(g.to_call)})` : "過牌 (Check)";
+      const currentStreetLog = (g.log[g.street === "showdown" ? "river" : g.street] || []).slice(-6);
+
+      document.getElementById("view-game").innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-xs text-gold-400 tracking-widest">${esc(g.room_name)} · 盲注 ${esc(g.blinds)} · ${esc(g.game_id)}</div>
+            <h2 class="text-xl font-bold">即時牌局對戰 <span class="text-slate-400 text-sm font-medium">${streetLabel}</span></h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span id="wsLatencyBadge" class="rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1 text-emerald-300">
+              ${state.latencyMs !== null ? `WS 延遲 ${state.latencyMs}ms` : "WebSocket 已連線"}
+            </span>
+            <button onclick="openRngModal()" class="rounded-full bg-sky-500/15 border border-sky-400/30 px-2.5 py-1 text-sky-300 hover:bg-sky-500/25 font-mono">
+              SHA-256: ${g.rng_commit_hash.slice(0, 10)}…
+            </button>
+            <button onclick="startNextHand()" class="rounded-full bg-white/10 hover:bg-white/20 px-3 py-1 text-white font-semibold">下一手牌 ↻</button>
+          </div>
+        </div>
+
+        <div class="rounded-[36px] felt-bg shadow-table p-5 md:p-7">
+          <div class="poker-grid">
+            ${seatTop ? seatHtml(seatTop, "seat-top", false) : ""}
+            ${seatLeft ? seatHtml(seatLeft, "seat-left", false) : ""}
+            <div class="board flex flex-col items-center gap-3 py-3">
+              <div class="px-5 py-1.5 rounded-full bg-black/45 border border-gold-500/40 text-gold-400 font-bold">Pot ${fmt(g.pot)}</div>
+              <div class="flex flex-wrap justify-center gap-2">${g.community_cards.map(c => cardHtml(c)).join("")}</div>
+              <div class="text-[11px] text-emerald-100/80">${g.status === "finished" ? `勝者：${g.winner_names.join("、")}（${g.win_hand_name}）` : g.is_my_turn ? "輪到你行動" : "等待其他玩家行動…"}</div>
+            </div>
+            ${seatRight ? seatHtml(seatRight, "seat-right", false) : ""}
+            ${seatHtml(mySeat, "seat-bottom", true)}
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-white/10 bg-ink-800/80 p-4 flex flex-wrap items-center gap-4">
+          <div>
+            <div class="text-xs text-slate-400 mb-1">你的底牌（${esc(mySeat.position)}）</div>
+            <div class="flex gap-2">${(mySeat.hole || []).map(c => cardHtml(c)).join("")}</div>
+          </div>
+          <div class="flex-1 min-w-[210px] space-y-1.5">
+            <div class="text-sm text-slate-300">桌上籌碼 <span class="text-gold-400 font-semibold">${fmt(mySeat.stack)}</span> · 需跟注 ${fmt(g.to_call)}</div>
+            <div class="flex items-center gap-2 text-xs text-slate-400">
+              <span>加註額：</span>
+              <input type="range" min="${g.big_blind}" max="${Math.max(g.big_blind * 2, mySeat.stack)}" step="${g.big_blind}" value="${Math.min(state.raiseAmount, Math.max(g.big_blind * 2, mySeat.stack))}"
+                oninput="state.raiseAmount=Number(this.value); document.getElementById('raiseValLabel').textContent='$'+this.value;" class="w-32 accent-amber-400" />
+              <span id="raiseValLabel" class="font-mono text-gold-400 font-semibold">$${state.raiseAmount}</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 ml-auto">
+            <button ${canAct ? "" : "disabled"} onclick="sendAction('fold')" class="px-4 py-2.5 rounded-xl bg-rose-600/85 hover:bg-rose-500 disabled:opacity-35 font-bold">棄牌 Fold</button>
+            <button ${canAct ? "" : "disabled"} onclick="sendAction('${g.to_call > 0 ? "call" : "check"}')" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-35 font-bold">${callLabel}</button>
+            <button ${canAct ? "" : "disabled"} onclick="sendAction('raise', state.raiseAmount)" class="px-4 py-2.5 rounded-xl bg-gold-500 text-ink-950 hover:bg-gold-400 disabled:opacity-35 font-bold">加註 Raise</button>
+            <button ${canAct ? "" : "disabled"} onclick="sendAction('allin')" class="px-3.5 py-2.5 rounded-xl bg-purple-600/85 hover:bg-purple-500 disabled:opacity-35 font-bold text-sm">All-in</button>
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-white/10 bg-ink-800/60 p-4">
+          <div class="text-xs text-emerald-300 font-semibold mb-1.5">本輪即時 Action Log（後端權威紀錄）</div>
+          <div class="flex flex-wrap gap-2">
+            ${currentStreetLog.map(line => `<span class="text-xs font-mono rounded-lg bg-ink-950/70 border border-white/5 px-2.5 py-1 text-slate-300">${esc(line)}</span>`).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function seatHtml(seat, posClass, isHero) {
+      const reveal = seat.hole && seat.hole.length > 0;
+      const cards = reveal
+        ? `<div class="flex gap-1 justify-center">${seat.hole.map(c => cardHtml(c, true)).join("")}</div>`
+        : `<div class="flex gap-1 justify-center ${seat.folded ? "opacity-30" : ""}">${backs(2, true)}</div>`;
+      const ring = seat.is_winner
+        ? "ring-2 ring-gold-400"
+        : (seat.is_turn ? "seat-pulse ring-2 ring-gold-400" : "ring-1 ring-white/10");
+      return `<div class="${posClass} w-full max-w-[205px]">
+        <div class="rounded-2xl bg-ink-950/85 border border-white/10 p-3 text-center ${ring}">
+          ${cards}
+          <div class="flex items-center justify-center gap-1.5 mt-1.5">
+            <span class="text-[10px] rounded bg-white/10 px-1.5 py-0.5 text-slate-300 font-mono">${esc(seat.position)}</span>
+            <span class="font-semibold text-sm">${esc(seat.name)}${isHero ? "（你）" : ""}</span>
+          </div>
+          <div class="text-gold-400 text-sm font-semibold">${fmt(seat.stack)}</div>
+          <div class="text-[11px] mt-0.5 ${seat.folded ? "text-rose-300" : seat.is_winner ? "text-gold-400 font-semibold" : "text-emerald-300"}">${esc(seat.status)}</div>
+        </div>
+      </div>`;
+    }
+
+    async function sendAction(action, amount = null) {
+      if (!state.currentRoomId) return;
+      try {
+        const res = await api(`/api/rooms/${state.currentRoomId}/action`, {
+          method: "POST",
+          body: JSON.stringify({ action, amount })
+        });
+        const prevFinished = state.game && state.game.status === "finished";
+        state.game = res.game;
+        if (res.player) state.player = res.player;
+        renderTabs();
+        renderGame();
+        if (!prevFinished && res.game.status === "finished") {
+          showShowdownModal(res.game);
+        }
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    async function startNextHand() {
+      if (!state.currentRoomId) return;
+      try {
+        const res = await api(`/api/rooms/${state.currentRoomId}/start`, { method: "POST" });
+        state.game = res.game;
+        state.raiseAmount = Math.max(res.game.min_raise, res.game.big_blind * 2);
+        renderGame();
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    function showShowdownModal(g) {
+      const won = g.winner_names.includes(state.player.username);
+      openModal(`
+        <div class="${won ? "text-emerald-300" : "text-amber-300"} text-sm font-semibold mb-1">攤牌結算（已寫入 SQLite 資料庫）</div>
+        <h3 class="text-2xl font-bold mb-2">${won ? "恭喜獲勝！" : `${esc(g.winner_names.join("、"))} 獲勝`}</h3>
+        <p class="text-slate-300 mb-1">獲勝牌型：<span class="font-semibold text-white">${esc(g.win_hand_name)}</span></p>
+        <p class="text-gold-400 font-semibold mb-4">總底池 ${fmt(g.pot)} · 手牌編號 ${esc(g.history_id || "-")}</p>
+        <div class="rounded-xl bg-ink-900/80 border border-white/10 p-3 text-[11px] font-mono text-slate-300 space-y-1 mb-4 break-all">
+          <div class="text-sky-300">SHA-256 Commit: ${esc(g.rng_commit_hash)}</div>
+          ${g.rng_seed ? `<div class="text-emerald-300">Revealed Seed: ${esc(g.rng_seed)}</div>` : ""}
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="closeModal(); startNextHand();" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 font-semibold">再打一手</button>
+          <button onclick="closeModal(); openRngModal();" class="px-4 py-2 rounded-xl bg-sky-600/80 hover:bg-sky-500 font-semibold">驗證 RNG 公平性</button>
+          <button onclick="closeModal(); setTab('history');" class="px-4 py-2 rounded-xl bg-ink-700 border border-white/15">歷史回放</button>
+          <button onclick="closeModal(); setTab('analyzer');" class="px-4 py-2 rounded-xl bg-felt-500 text-ink-950 font-bold">查看策略分析 ➔</button>
+        </div>
+      `);
+    }
+
+    async function openRngModal(customSeed = null, customHash = null) {
+      const seed = customSeed || (state.game && state.game.rng_seed);
+      const hash = customHash || (state.game && state.game.rng_commit_hash);
+      let verifyHtml = `<div class="text-amber-300 text-sm">本手尚未攤牌，Seed 將於結束後公開以防止看牌作弊。</div>`;
+      if (seed && hash) {
+        try {
+          const res = await api("/api/history/verify-rng", {
+            method: "POST",
+            body: JSON.stringify({ seed, commit_hash: hash })
+          });
+          verifyHtml = `
+            <div class="rounded-xl p-3 border ${res.valid ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200" : "bg-rose-500/15 border-rose-400/40 text-rose-200"} text-sm font-semibold">
+              ${res.valid ? "✅ " : "❌ "}${esc(res.message)}
+            </div>
+            <div class="text-[11px] font-mono break-all text-slate-300 space-y-2 mt-3">
+              <div><span class="text-slate-500">Seed:</span><br/>${esc(seed)}</div>
+              <div><span class="text-slate-500">開局 Commit SHA-256:</span><br/>${esc(hash)}</div>
+              <div><span class="text-slate-500">後端重算 SHA-256:</span><br/>${esc(res.recomputed_hash)}</div>
+            </div>
+          `;
+        } catch (e) {
+          verifyHtml = `<div class="text-rose-300 text-sm">${esc(e.message)}</div>`;
+        }
+      }
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-bold">SHA-256 Commit-Reveal 公平性驗證</h3>
+          <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
+        </div>
+        ${verifyHtml}
+        <button onclick="closeModal()" class="mt-4 w-full py-2 rounded-xl bg-white/10 hover:bg-white/15">關閉</button>
+      `);
+    }
+
+    /* ========== UC2 歷史牌局回放 ========== */
+    async function loadHistory() {
+      if (!state.player) {
+        document.getElementById("view-history").innerHTML = `<div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center text-slate-300">請先登入以查詢你的 SQLite 歷史牌局紀錄。</div>`;
+        return;
+      }
+      try {
+        const res = await api("/api/history");
+        state.hands = res.hands || [];
+        if (state.hands.length && !state.hands.find(h => h.history_id === state.selectedHandId)) {
+          state.selectedHandId = state.hands[0].history_id;
+          state.replayStep = -1;
+        }
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+      renderHistory();
+    }
+
+    function stopReplayTimer() {
+      if (state.replayTimer) { clearInterval(state.replayTimer); state.replayTimer = null; }
+    }
+
+    function toggleReplayPlay() {
+      const h = state.hands.find(x => x.history_id === state.selectedHandId);
+      if (!h || !h.events || !h.events.length) return;
+      if (state.replayTimer) {
+        stopReplayTimer();
+        renderHistory();
+        return;
+      }
+      if (state.replayStep >= h.events.length - 1 || state.replayStep < 0) state.replayStep = -1;
+      state.replayTimer = setInterval(() => {
+        if (state.replayStep < h.events.length - 1) {
+          state.replayStep++;
+          renderHistory();
+        } else {
+          stopReplayTimer();
+          renderHistory();
+        }
+      }, 950);
+      renderHistory();
+    }
+
+    function stepReplay(delta) {
+      stopReplayTimer();
+      const h = state.hands.find(x => x.history_id === state.selectedHandId);
+      if (!h || !h.events) return;
+      if (delta === "reset") state.replayStep = 0;
+      else state.replayStep = Math.max(0, Math.min(h.events.length - 1, (state.replayStep < 0 ? 0 : state.replayStep + delta)));
+      renderHistory();
+    }
+
+    function selectHand(id) {
+      stopReplayTimer();
+      state.selectedHandId = id;
+      state.replayStep = -1;
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (!state.hands.length) {
+        document.getElementById("view-history").innerHTML = `<div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center">
+          <p class="text-slate-300 mb-4">目前還沒有任何歷史牌局紀錄。</p>
+          <button onclick="setTab('room')" class="px-4 py-2 rounded-xl bg-felt-500 text-ink-950 font-bold">去打第一手牌</button>
+        </div>`;
+        return;
+      }
+      const selected = state.hands.find(h => h.history_id === state.selectedHandId) || state.hands[0];
+      const events = selected.events || [];
+      const curIdx = state.replayStep >= 0 ? Math.min(state.replayStep, Math.max(0, events.length - 1)) : events.length - 1;
+      const curEvt = events[curIdx] || null;
+      const boardShowCount = curEvt ? curEvt.board_count : 5;
+      const curPot = curEvt ? curEvt.pot : selected.pot;
+
+      const streets = [
+        ["翻牌前 Preflop", selected.actions_log.preflop || ["—"]],
+        ["翻牌 Flop", selected.actions_log.flop || ["—"]],
+        ["轉牌 Turn", selected.actions_log.turn || ["—"]],
+        ["河牌 River", selected.actions_log.river || ["—"]]
+      ];
+
+      document.getElementById("view-history").innerHTML = `
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold">歷史牌局回放（Hand Replay）</h2>
+            <p class="text-sm text-slate-400">資料來自後端 SQLite <code>hand_histories</code>，支援逐動動態回放與 SHA-256 驗證</p>
+          </div>
+          <div class="text-xs text-slate-400">共 ${state.hands.length} 筆紀錄</div>
+        </div>
+        <div class="grid lg:grid-cols-5 gap-4">
+          <div class="lg:col-span-2 space-y-2 max-h-[680px] overflow-y-auto pr-1">
+            ${state.hands.map((h) => {
+              const on = h.history_id === selected.history_id;
+              const plus = h.net_result >= 0;
+              return `<button onclick="selectHand('${h.history_id}')" class="w-full text-left rounded-xl border p-3.5 transition ${
+                on ? "border-gold-500/50 bg-gold-500/10" : "border-white/10 bg-ink-800 hover:border-white/20"
+              }">
+                <div class="flex justify-between text-xs text-slate-400"><span>${esc(h.history_id)} · ${esc(h.position)}</span><span>${esc(h.room_name)} ${esc(h.blinds)}</span></div>
+                <div class="flex items-center justify-between mt-2">
+                  <div class="flex gap-1">${h.hole_cards.map(c => cardHtml(c, true)).join("")}</div>
+                  <div class="text-right">
+                    <div class="text-lg font-bold ${plus ? "text-emerald-300" : "text-rose-300"}">${plus ? "+" : ""}${h.net_result}</div>
+                    <div class="text-[10px] text-slate-400">${esc(h.win_hand_name)}</div>
+                  </div>
+                </div>
+              </button>`;
+            }).join("")}
+          </div>
+          <div class="lg:col-span-3 space-y-4">
+            <div class="rounded-2xl border border-white/10 bg-ink-800 p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <div class="text-xs text-gold-400">${esc(selected.history_id)} · 勝者 ${esc(selected.winner_name)}</div>
+                  <div class="text-lg font-bold">動態回放播放器</div>
+                </div>
+                <button onclick="openRngModal('${esc(selected.rng_seed)}','${esc(selected.rng_commit_hash)}')" class="text-xs rounded-full bg-sky-500/15 border border-sky-400/30 px-3 py-1 text-sky-300 hover:bg-sky-500/25">🔒 驗證 SHA-256</button>
+              </div>
+              <div class="rounded-2xl felt-bg p-4 flex flex-col items-center gap-3 mb-4">
+                <div class="px-4 py-1 rounded-full bg-black/45 border border-gold-500/40 text-gold-400 text-sm font-bold">Pot ${fmt(curPot)}</div>
+                <div class="flex flex-wrap justify-center gap-1.5">
+                  ${[0,1,2,3,4].map(i => cardHtml(i < boardShowCount ? selected.community_cards[i] : null, true)).join("")}
+                </div>
+                <div class="text-xs bg-black/50 px-3 py-1.5 rounded-lg font-mono text-emerald-200">
+                  ${curEvt ? `[${curIdx + 1}/${events.length}] ${esc(curEvt.text)}` : "無動作事件"}
+                </div>
+              </div>
+              <div class="flex flex-wrap justify-center gap-2 mb-5">
+                <button onclick="stepReplay('reset')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">⏮ 重頭</button>
+                <button onclick="stepReplay(-1)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">◀ 上一步</button>
+                <button onclick="toggleReplayPlay()" class="px-4 py-1.5 rounded-lg bg-felt-500 hover:bg-felt-400 text-ink-950 font-bold text-xs">${state.replayTimer ? "⏸ 暫停" : "▶ 自動播放"}</button>
+                <button onclick="stepReplay(1)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">下一步 ▶</button>
+              </div>
+              <div class="space-y-2.5">
+                ${streets.map(([title, rows]) => `
+                  <div class="rounded-xl bg-ink-900/70 border border-white/5 p-3">
+                    <div class="text-xs font-semibold text-emerald-300 mb-1.5">${title}</div>
+                    <ul class="text-sm text-slate-300 space-y-1">${rows.map(r => `<li class="font-mono text-[12px]">▸ ${esc(r)}</li>`).join("")}</ul>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ========== UC3 策略分析報告 ========== */
+    async function loadAnalyzer() {
+      if (!state.player) {
+        document.getElementById("view-analyzer").innerHTML = `<div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center text-slate-300">請先登入以檢視個人策略分析報告。</div>`;
+        return;
+      }
+      try {
+        state.analyzer = await api("/api/analyzer/me");
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+      renderAnalyzer();
+      requestAnimationFrame(drawCharts);
+    }
+
+    async function seedDemoHands() {
+      try {
+        const res = await api("/api/analyzer/seed-demo", { method: "POST" });
+        state.analyzer = res.report;
+        showBanner(`已為你的帳號補入 ${res.added} 局範例手牌並重新計算報告！`);
+        renderAnalyzer();
+        requestAnimationFrame(drawCharts);
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    function renderAnalyzer() {
+      const a = state.analyzer;
+      if (!a) return;
+      const pct = Math.min(100, Math.round((a.total_hands / a.threshold) * 100));
+      const ready = a.analysis_ready;
+
+      let body = "";
+      if (a.total_hands === 0 || !a.metrics) {
+        body = `<div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center space-y-3">
+          <p class="text-slate-300">目前尚無手牌數據可供分析（需累積滿 ${a.threshold} 局）。</p>
+          <div class="flex justify-center gap-2">
+            <button onclick="setTab('room')" class="px-4 py-2 rounded-xl bg-white/10">去對戰累積</button>
+            <button onclick="seedDemoHands()" class="px-4 py-2 rounded-xl bg-felt-500 text-ink-950 font-bold">一鍵補入 50 局範例手牌（Demo）</button>
+          </div>
+        </div>`;
+      } else {
+        const m = a.metrics;
+        body = `
+          <div class="grid md:grid-cols-4 gap-4">
+            ${metric("整體勝率", `${m.win_rate}%`, `${m.bb_per_100 >= 0 ? "+" : ""}${m.bb_per_100} BB/100`, "text-emerald-300")}
+            ${metric("VPIP 主動入池率", `${m.vpip}%`, m.vpip > 26 ? "偏鬆（TAG 基準約 22–24%）" : "符合緊兇範圍", "text-gold-400")}
+            ${metric("PFR 翻牌前加註率", `${m.pfr}%`, `PFR/VPIP = ${m.pfr_vpip_ratio}`, "text-sky-300")}
+            ${metric("累計淨盈虧", `${m.total_net >= 0 ? "+" : ""}${fmt(m.total_net)}`, `C-Bet ${m.cbet}% · Steal ${m.steal}%`, m.total_net >= 0 ? "text-emerald-300" : "text-rose-300")}
+          </div>
+          <div class="grid lg:grid-cols-2 gap-4">
+            <div class="rounded-2xl border border-white/10 bg-ink-800 p-4">
+              <h3 class="font-semibold mb-1">玩家風格雷達圖（真實後端運算）</h3>
+              <p class="text-xs text-slate-400 mb-3">入池率 · 翻牌前激進度 · 持續下注 · 攤牌勝率 · 偷盲率</p>
+              <div class="h-[310px]"><canvas id="radarChart"></canvas></div>
+            </div>
+            <div class="rounded-2xl border border-white/10 bg-ink-800 p-4">
+              <h3 class="font-semibold mb-1">近 ${a.trend.length} 局累積盈虧趨勢</h3>
+              <p class="text-xs text-slate-400 mb-3">直接由 SQLite hand_histories 即時加總產生</p>
+              <div class="h-[310px]"><canvas id="lineChart"></canvas></div>
+            </div>
+          </div>
+          <div class="rounded-2xl border border-white/10 bg-ink-800 p-5">
+            <h3 class="font-semibold mb-3">系統漏洞診斷（Leaks）與策略建議</h3>
+            <div class="space-y-3">
+              ${a.leaks.map(lk => {
+                const cls = lk.severity === "high" ? "bg-rose-500/10 border-rose-400/25 text-rose-300"
+                  : lk.severity === "medium" ? "bg-amber-500/10 border-amber-400/25 text-amber-300"
+                  : "bg-emerald-500/10 border-emerald-400/25 text-emerald-300";
+                return `<div class="rounded-xl border p-4 ${cls}">
+                  <div class="text-sm font-semibold">${esc(lk.title)}</div>
+                  <p class="text-slate-200 text-sm mt-1">${esc(lk.detail)}</p>
+                  <p class="text-emerald-300 text-sm mt-2">${esc(lk.advice)}</p>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      document.getElementById("view-analyzer").innerHTML = `
+        <div class="rounded-2xl border ${ready ? "border-emerald-400/30 bg-emerald-500/10" : "border-amber-400/30 bg-amber-500/10"} px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex-1 min-w-[240px]">
+            <div class="text-xs tracking-widest ${ready ? "text-emerald-300" : "text-amber-300"}">ANALYSIS GATE · REAL-TIME DB</div>
+            <div class="font-semibold">已累積 ${a.total_hands} 局歷史手牌（門檻 ${a.threshold} 局 · ${pct}%）</div>
+            ${!ready ? `<div class="w-full max-w-sm h-1.5 bg-black/30 rounded-full mt-2 overflow-hidden"><div class="h-full bg-amber-400" style="width:${pct}%"></div></div>` : ""}
+          </div>
+          <div class="flex items-center gap-2">
+            ${!ready ? `<button onclick="seedDemoHands()" class="text-xs rounded-full bg-amber-400 text-ink-950 font-bold px-3 py-1.5">＋ 補入 50 局範例（Demo）</button>` : ""}
+            <span class="text-xs rounded-full ${ready ? "bg-emerald-500 text-ink-950" : "bg-amber-500/25 text-amber-200"} font-bold px-3 py-1">${ready ? "樣本足夠 · 即時報告" : "樣本累積中（預覽）"}</span>
+          </div>
+        </div>
+        ${body}
+      `;
+    }
+
+    function metric(title, value, sub, color) {
+      return `<div class="rounded-2xl border border-white/10 bg-ink-800 p-5">
+        <div class="text-xs text-slate-400">${title}</div>
+        <div class="text-3xl font-black mt-1 ${color}">${value}</div>
+        <div class="text-xs text-slate-400 mt-1">${sub}</div>
+      </div>`;
+    }
+
+    function drawCharts() {
+      if (typeof Chart === "undefined" || !state.analyzer || !state.analyzer.radar) return;
+      const a = state.analyzer;
+      const grid = "rgba(148,163,184,.18)";
+      const ticks = "#94a3b8";
+      if (state.charts.radar) state.charts.radar.destroy();
+      if (state.charts.line) state.charts.line.destroy();
+      const radarEl = document.getElementById("radarChart");
+      const lineEl = document.getElementById("lineChart");
+      if (!radarEl || !lineEl) return;
+
+      state.charts.radar = new Chart(radarEl, {
+        type: "radar",
+        data: {
+          labels: a.radar.labels,
+          datasets: [
+            { label: state.player.username, data: a.radar.player, borderColor: "#1dd48a", backgroundColor: "rgba(29,212,138,.25)", pointBackgroundColor: "#f5d06a" },
+            { label: "場均 TAG", data: a.radar.benchmark_tag, borderColor: "#64748b", backgroundColor: "rgba(100,116,139,.12)" }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: ticks } } },
+          scales: { r: { angleLines: { color: grid }, grid: { color: grid }, pointLabels: { color: ticks }, ticks: { display: false }, suggestedMin: 0, suggestedMax: 100 } }
+        }
+      });
+
+      state.charts.line = new Chart(lineEl, {
+        type: "line",
+        data: {
+          labels: a.trend.map(t => t.index),
+          datasets: [{
+            label: "累積盈虧 ($)",
+            data: a.trend.map(t => t.cumulative),
+            borderColor: "#e8b84a",
+            backgroundColor: "rgba(232,184,74,.15)",
+            fill: true, tension: 0.25, pointRadius: 1.5
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: ticks } } },
+          scales: {
+            x: { ticks: { color: ticks, maxTicksLimit: 10 }, grid: { color: grid }, title: { display: true, text: "局數", color: ticks } },
+            y: { ticks: { color: ticks }, grid: { color: grid }, title: { display: true, text: "籌碼", color: ticks } }
+          }
+        }
+      });
+    }
+
+    /* ========== 管理員後台 ========== */
+    async function loadAdmin() {
+      try {
+        state.adminData = await api("/api/admin/overview");
+      } catch (e) {
+        showBanner(e.message, true);
+        return;
+      }
+      const d = state.adminData;
+      document.getElementById("view-admin").innerHTML = `
+        <div class="grid md:grid-cols-3 gap-4">
+          ${metric("註冊玩家數", d.players.length, "SQLite players 表", "text-emerald-300")}
+          ${metric("總對局紀錄數", d.total_hands, "SQLite hand_histories 表", "text-gold-400")}
+          ${metric("異常警示事件", d.anomalies.length, "自動風控掃描", d.anomalies.length ? "text-rose-300" : "text-sky-300")}
+        </div>
+        ${d.anomalies.length ? `<div class="rounded-2xl border border-rose-400/30 bg-rose-500/10 p-4 space-y-2">
+          <div class="font-semibold text-rose-300 text-sm">異常行為偵測警示</div>
+          ${d.anomalies.map(an => `<div class="text-sm text-slate-200">• <b>${esc(an.username)}</b> [${esc(an.type)}]：${esc(an.detail)}</div>`).join("")}
+        </div>` : ""}
+        <div class="rounded-2xl border border-white/10 bg-ink-800 p-5 overflow-x-auto">
+          <h3 class="font-semibold mb-3">玩家帳號與籌碼管理</h3>
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs text-slate-400 border-b border-white/10">
+              <tr><th class="py-2">ID</th><th>帳號</th><th>角色</th><th>籌碼餘額</th><th>已玩局數</th><th class="text-right">調整籌碼</th></tr>
+            </thead>
+            <tbody class="divide-y divide-white/5">
+              ${d.players.map(p => `<tr>
+                <td class="py-2.5 font-mono text-gold-400">${esc(p.player_id)}</td>
+                <td class="font-semibold">${esc(p.username)}</td>
+                <td class="text-xs text-slate-400">${p.is_admin ? "管理員" : "玩家"}</td>
+                <td class="font-mono">${fmt(p.chips)}</td>
+                <td>${p.hands_played}</td>
+                <td class="text-right space-x-1.5">
+                  <button onclick="adminAdjust('${p.player_id}', 1000)" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs hover:bg-emerald-500/30">+$1,000</button>
+                  <button onclick="adminAdjust('${p.player_id}', -1000)" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-xs hover:bg-rose-500/30">-$1,000</button>
+                </td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+        <div class="rounded-2xl border border-white/10 bg-ink-800 p-5">
+          <h3 class="font-semibold mb-3">近期籌碼異動紀錄（chip_logs）</h3>
+          <div class="space-y-1.5 max-h-60 overflow-y-auto text-xs font-mono">
+            ${d.recent_chip_logs.map(l => `<div class="flex justify-between gap-2 bg-ink-900/60 px-3 py-1.5 rounded-lg">
+              <span>${esc(l.username || l.player_id)} · ${esc(l.reason)}</span>
+              <span class="${l.delta >= 0 ? "text-emerald-300" : "text-rose-300"}">${l.delta >= 0 ? "+" : ""}${l.delta} (餘額 $${l.balance_after.toLocaleString()})</span>
+            </div>`).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    async function adminAdjust(player_id, delta) {
+      try {
+        await api("/api/admin/adjust-chips", {
+          method: "POST",
+          body: JSON.stringify({ player_id, delta, reason: `管理員調整 ${delta > 0 ? "+" : ""}${delta}` })
+        });
+        showBanner(`已調整籌碼 ${delta > 0 ? "+" : ""}${delta}`);
+        await loadAdmin();
+      } catch (e) {
+        showBanner(e.message, true);
+      }
+    }
+
+    /* ========== 啟動 ========== */
+    async function boot() {
+      if (state.token) {
+        try {
+          const me = await api("/api/auth/me");
+          state.player = me.player;
+        } catch {
+          state.token = null;
+          localStorage.removeItem("aceforge_token");
+        }
+      }
+      renderTabs();
+      await loadRooms();
+      if (!state.player) {
+        // Auto-open quick demo login prompt on first visit
+        openAuthModal("login");
+      }
+    }
+    boot();
+  </script>
+</body>
+</html>
