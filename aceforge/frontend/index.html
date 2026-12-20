@@ -3,153 +3,386 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AceForge · 線上德州撲克對戰與策略分析平台</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            ink: { 950: "#070b12", 900: "#0c1220", 800: "#121a2b", 700: "#1a2438" },
-            felt: { 900: "#063322", 700: "#0b5c3c", 500: "#12a06a", 400: "#1dd48a" },
-            gold: { 400: "#f5d06a", 500: "#e8b84a", 600: "#c9922a" }
-          },
-          fontFamily: {
-            display: ["Segoe UI", "Noto Sans TC", "Microsoft JhengHei", "sans-serif"]
-          },
-          boxShadow: {
-            table: "0 0 0 10px #1a1408, 0 0 0 14px #c9922a, 0 40px 80px rgba(0,0,0,.55)",
-            glow: "0 0 40px rgba(29,212,138,.18)"
-          }
-        }
-      }
-    };
-  </script>
+  <meta name="color-scheme" content="dark" />
+  <title>AceForge 線上德州撲克</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Noto+Sans+TC:wght@400;500;700&display=swap" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
   <style>
-    html, body { background: #070b12; }
-    .card-face {
-      width: 58px; height: 82px; border-radius: 8px;
-      background: linear-gradient(180deg, #fff, #f3f0e8);
-      box-shadow: 0 8px 16px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.08);
-      display: flex; flex-direction: column; justify-content: space-between;
-      padding: 6px 7px; font-weight: 800; user-select: none;
+    /* ---------- 設計代號：牌室（card room）----------
+       深色絨布綠為底，黃銅為主要動作色，象牙白為牌面與文字。 */
+    :root {
+      --room: #0d1d17;
+      --panel: #132a22;
+      --panel-2: #19362c;
+      --line: #27483b;
+      --line-2: #3a6352;
+      --ivory: #f3eee2;
+      --muted: #b0c6ba;
+      --faint: #86a395;
+      --brass: #e2a93b;
+      --brass-hi: #f0c063;
+      --brass-ink: #2a1c05;
+      --felt: #1f6e50;
+      --felt-deep: #0f4632;
+      --rail: #4b2e1b;
+      --win: #8fe0b2;
+      --loss: #f29484;
+      --danger: #c9442f;
+      --danger-hi: #de5a43;
+      --info: #9cc8f0;
+      --heart: #c0262d;
+      --spade: #15171a;
+      --r-panel: 14px;
+      --r-ctl: 10px;
+      --font: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Heiti TC", system-ui, sans-serif;
+      --num: "Fraunces", Georgia, "Times New Roman", serif;
     }
-    .card-face.sm { width: 42px; height: 60px; font-size: 12px; padding: 4px 5px; }
-    .card-back {
-      width: 58px; height: 82px; border-radius: 8px;
-      background: repeating-linear-gradient(45deg, #1c3f78 0 6px, #16325e 6px 12px);
-      box-shadow: 0 8px 16px rgba(0,0,0,.35);
-      border: 2px solid #d4b45a;
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--ivory); font: 16px/1.6 var(--font);
+      background: radial-gradient(1200px 600px at 50% -10%, #17362b 0%, var(--room) 60%) fixed, var(--room);
     }
-    .card-back.sm { width: 42px; height: 60px; }
-    .card-slot {
-      width: 58px; height: 82px; border-radius: 8px;
-      border: 1.5px dashed rgba(255,255,255,.22);
-      background: rgba(0,0,0,.18);
+    h1, h2, h3 { line-height: 1.25; margin: 0; font-weight: 700; }
+    h1 { font-size: 28px; } h2 { font-size: 22px; } h3 { font-size: 17px; }
+    p { margin: 0; }
+    a { color: var(--brass-hi); }
+    button, input, select { font: inherit; color: inherit; }
+    :focus-visible { outline: 3px solid var(--brass-hi); outline-offset: 2px; border-radius: 6px; }
+    .num { font-family: var(--num); font-variant-numeric: lining-nums tabular-nums; letter-spacing: .01em; }
+    .muted { color: var(--muted); } .faint { color: var(--faint); }
+    .win { color: var(--win); } .loss { color: var(--loss); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .hidden { display: none !important; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+    /* ---------- 版面 ---------- */
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+    main.wrap { padding-top: 28px; padding-bottom: 48px; }
+    .stack > * + * { margin-top: 20px; }
+    .grid { display: grid; gap: 16px; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .spread { justify-content: space-between; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 20px; }
+    .panel-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .view { display: none; } .view.active { display: block; }
+
+    /* ---------- 頁首 ---------- */
+    header.top { position: sticky; top: 0; z-index: 40; background: rgba(13, 29, 23, .92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .top .wrap { display: flex; align-items: center; gap: 20px; min-height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 4px; cursor: pointer; }
+    .brand-mark { width: 34px; height: 46px; border-radius: 6px; background: var(--ivory); color: var(--spade); display: grid; place-items: center; font-size: 22px; box-shadow: 2px 2px 0 var(--brass); }
+    .brand-name { font-family: var(--num); font-size: 24px; font-weight: 700; letter-spacing: .01em; }
+    nav.tabs { display: flex; gap: 4px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+    nav.tabs button {
+      position: relative; background: none; border: 0; padding: 0 14px; min-height: 64px; white-space: nowrap; cursor: pointer;
+      color: var(--muted); font-weight: 500; border-bottom: 3px solid transparent;
     }
-    .card-slot.sm { width: 42px; height: 60px; }
-    .felt-bg {
-      background: radial-gradient(ellipse at center, #147a4e 0%, #0b5c3c 42%, #063322 100%);
-    }
-    .scanline { background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px); background-size: 100% 4px; }
-    .chip {
-      width: 24px; height: 24px; border-radius: 999px;
-      background: radial-gradient(circle at 35% 30%, #ffe08a, #c9922a 55%, #8a6418);
-      box-shadow: inset 0 0 0 3px rgba(255,255,255,.25), 0 4px 8px rgba(0,0,0,.4);
-    }
-    .seat-pulse { animation: pulseRing 2.2s ease-in-out infinite; }
-    @keyframes pulseRing {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(232,184,74,.5); }
-      50% { box-shadow: 0 0 0 9px rgba(232,184,74,0); }
-    }
-    .toast-in { animation: toastIn .28s ease; }
-    @keyframes toastIn {
-      from { transform: translateY(10px); opacity: 0; }
-      to { transform: none; opacity: 1; }
-    }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-thumb { background: #2a3a55; border-radius: 99px; }
-    .view { display: none !important; }
-    .view.active { display: block !important; }
-    .poker-grid {
-      display: grid;
-      grid-template-columns: minmax(150px, 210px) minmax(280px, 1fr) minmax(150px, 210px);
-      grid-template-rows: auto 1fr auto;
-      gap: 8px 12px;
-      min-height: 520px;
-      align-items: center;
-      justify-items: center;
-    }
-    .poker-grid .seat-top { grid-column: 2; grid-row: 1; }
-    .poker-grid .seat-left { grid-column: 1; grid-row: 2; }
-    .poker-grid .board { grid-column: 2; grid-row: 2; }
-    .poker-grid .seat-right { grid-column: 3; grid-row: 2; }
-    .poker-grid .seat-bottom { grid-column: 2; grid-row: 3; }
+    nav.tabs button:hover { color: var(--ivory); }
+    nav.tabs button[aria-current="page"] { color: var(--ivory); border-bottom-color: var(--brass); }
+    .tab-dot { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: var(--brass); color: var(--brass-ink); font-size: 12px; font-weight: 700; line-height: 20px; vertical-align: 2px; }
+    .account { display: flex; align-items: center; gap: 10px; }
+    .balance { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 6px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
+    .balance .num { font-size: 18px; color: var(--brass-hi); }
+    .chip-ico { width: 22px; height: 22px; border-radius: 50%; background: repeating-conic-gradient(var(--brass) 0 30deg, var(--ivory) 30deg 45deg); box-shadow: inset 0 0 0 5px var(--brass); flex: none; }
+    .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+    .conn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+    .conn.ok::before { background: var(--win); }
+    .conn.bad::before { background: var(--loss); }
     @media (max-width: 860px) {
-      .poker-grid {
-        grid-template-columns: 1fr 1fr;
-        grid-template-rows: auto auto auto auto;
-        min-height: 0;
-      }
-      .poker-grid .seat-top { grid-column: 1 / -1; grid-row: 1; }
-      .poker-grid .board { grid-column: 1 / -1; grid-row: 2; }
-      .poker-grid .seat-left { grid-column: 1; grid-row: 3; }
-      .poker-grid .seat-right { grid-column: 2; grid-row: 3; }
-      .poker-grid .seat-bottom { grid-column: 1 / -1; grid-row: 4; }
+      .top .wrap { flex-wrap: wrap; gap: 8px 12px; padding-top: 8px; }
+      nav.tabs { order: 3; flex-basis: 100%; }
+      nav.tabs button { min-height: 48px; }
+      .conn { display: none; }
     }
+
+    /* ---------- 按鈕 ---------- */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px;
+      border-radius: var(--r-ctl); border: 1px solid var(--line-2); background: var(--panel-2); color: var(--ivory);
+      font-weight: 500; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background .15s, border-color .15s;
+    }
+    .btn:hover { background: #21443a; border-color: #4b7a66; }
+    .btn-primary { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); font-weight: 700; }
+    .btn-primary:hover { background: var(--brass-hi); border-color: var(--brass-hi); }
+    .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
+    .btn-danger:hover { background: var(--danger-hi); border-color: var(--danger-hi); }
+    .btn-quiet { background: transparent; border-color: transparent; color: var(--muted); }
+    .btn-quiet:hover { background: var(--panel-2); color: var(--ivory); border-color: transparent; }
+    .btn-sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
+    .btn[disabled], .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+    .btn-block { width: 100%; }
+    .btn svg { width: 18px; height: 18px; flex: none; }
+    kbd { font: 600 12px/1 var(--font); padding: 3px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: .75; }
+
+    /* ---------- 表單 ---------- */
+    .field { display: grid; gap: 6px; }
+    .field label { font-size: 14px; color: var(--muted); font-weight: 500; }
+    .field .hint { font-size: 13px; color: var(--faint); }
+    .input { width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--r-ctl); border: 1px solid var(--line-2); background: var(--room); color: var(--ivory); font-size: 16px; }
+    .input:focus { outline: none; border-color: var(--brass); box-shadow: 0 0 0 3px rgba(226, 169, 59, .25); }
+    .input[aria-invalid="true"] { border-color: var(--loss); }
+    .form-error { color: var(--loss); font-size: 14px; min-height: 0; }
+    .form-error:empty { display: none; }
+
+    /* ---------- 撲克牌 ---------- */
+    .card { width: 56px; height: 78px; border-radius: 7px; background: var(--ivory); position: relative; flex: none; box-shadow: 0 3px 8px rgba(0, 0, 0, .35); font-family: var(--num); }
+    .card .rk { position: absolute; left: 6px; top: 3px; font-size: 20px; font-weight: 700; line-height: 1.1; }
+    .card .st { position: absolute; left: 7px; top: 25px; font-size: 15px; line-height: 1; }
+    .card .big { position: absolute; right: 6px; bottom: 4px; font-size: 26px; line-height: 1; }
+    .card.red { color: var(--heart); } .card.black { color: var(--spade); }
+    .card.sm { width: 40px; height: 56px; border-radius: 5px; }
+    .card.sm .rk { font-size: 16px; left: 4px; top: 2px; } .card.sm .st { left: 5px; top: 20px; font-size: 12px; } .card.sm .big { font-size: 18px; right: 4px; bottom: 3px; }
+    .card.back { background: #6e1f2a repeating-linear-gradient(45deg, rgba(240, 192, 99, .28) 0 2px, transparent 2px 8px); border: 3px solid var(--ivory); }
+    .card.slot { background: rgba(0, 0, 0, .18); border: 2px dashed rgba(243, 238, 226, .25); box-shadow: none; }
+    .cards { display: flex; gap: 6px; }
+
+    /* ---------- 大廳 ---------- */
+    .lobby-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; }
+    .lobby-head .bal { font-size: 52px; line-height: 1; color: var(--brass-hi); }
+    .rooms { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .room { display: flex; flex-direction: column; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 18px; }
+    .placard { position: relative; height: 112px; border-radius: 56px; background: radial-gradient(ellipse at 50% 40%, #2b8763 0%, var(--felt) 45%, var(--felt-deep) 100%); border: 8px solid var(--rail); box-shadow: inset 0 0 0 2px rgba(240, 192, 99, .55); display: grid; place-items: center; text-align: center; }
+    .placard .num { font-size: 34px; color: var(--ivory); line-height: 1; }
+    .placard small { display: block; font-size: 13px; color: #d7eadf; margin-top: 4px; }
+    .room-meta { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 4px 24px; font-size: 14px; }
+    .room-meta dt { color: var(--faint); } .room-meta dd { margin: 0; font-weight: 500; }
+    .room .reason { font-size: 13px; color: var(--loss); }
+    .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); }
+    .tag svg { width: 14px; height: 14px; }
+    @media (max-width: 720px) { .lobby-head { grid-template-columns: 1fr; } .lobby-head .bal { font-size: 42px; } }
+
+    /* ---------- 牌桌 ---------- */
+    .game-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+    .table-area { position: relative; aspect-ratio: 16 / 9.6; min-height: 420px; }
+    .felt {
+      position: absolute; inset: 9% 7% 13%; border-radius: 50% / 50%;
+      background: radial-gradient(ellipse at 50% 42%, #2f936c 0%, var(--felt) 42%, var(--felt-deep) 100%);
+      border: 22px solid var(--rail); box-shadow: inset 0 0 0 3px rgba(240, 192, 99, .6), inset 0 18px 40px rgba(0, 0, 0, .35), 0 24px 50px rgba(0, 0, 0, .45);
+    }
+    .board { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 10px; width: 74%; }
+    .pot { display: inline-flex; align-items: center; gap: 8px; padding: 4px 16px 4px 6px; border-radius: 999px; background: rgba(0, 0, 0, .38); }
+    .pot .num { font-size: 22px; color: var(--brass-hi); }
+    .board-note { font-size: 14px; color: #d7eadf; text-align: center; min-height: 22px; }
+    .seat { position: absolute; transform: translate(-50%, -50%); width: 176px; display: grid; justify-items: center; gap: 6px; z-index: 2; }
+    .seat-plate { width: 100%; background: rgba(13, 29, 23, .94); border: 1px solid var(--line-2); border-radius: 12px; padding: 8px 10px; text-align: center; }
+    .seat-name { font-weight: 700; font-size: 15px; display: flex; gap: 6px; justify-content: center; align-items: center; }
+    .seat-pos { font-size: 12px; font-weight: 700; padding: 0 6px; border-radius: 4px; background: var(--line); color: var(--muted); }
+    .seat-stack { font-size: 18px; color: var(--brass-hi); line-height: 1.2; }
+    .seat-status { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .seat.turn .seat-plate { border: 2px solid var(--brass); box-shadow: 0 0 0 4px rgba(226, 169, 59, .2); }
+    .seat.turn .seat-status { color: var(--brass-hi); font-weight: 700; }
+    .seat.folded { opacity: .5; }
+    .seat.winner .seat-plate { background: var(--brass); color: var(--brass-ink); border-color: var(--brass); }
+    .seat.winner .seat-stack, .seat.winner .seat-status { color: var(--brass-ink); }
+    .seat.winner .seat-pos { background: rgba(42, 28, 5, .15); color: var(--brass-ink); }
+    .seat.hero .seat-plate { border-color: var(--ivory); }
+    .bet { position: absolute; transform: translate(-50%, -50%); display: inline-flex; gap: 6px; align-items: center; font-size: 14px; color: var(--ivory); background: rgba(0, 0, 0, .35); padding: 2px 10px 2px 3px; border-radius: 999px; z-index: 1; }
+    .bet .chip-ico { width: 18px; height: 18px; box-shadow: inset 0 0 0 4px var(--brass); }
+    .side .panel + .panel { margin-top: 16px; }
+    .log { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 300px; overflow-y: auto; font-size: 14px; }
+    .log li { padding: 5px 8px; border-radius: 6px; }
+    .log li.street { color: var(--brass-hi); font-weight: 700; font-size: 13px; padding-top: 10px; }
+    .log li.latest { background: var(--panel-2); }
+    .hash { font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; color: var(--muted); }
+    .actionbar { margin-top: 16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 24px; align-items: center; }
+    .turn-banner { padding: 10px 16px; border-radius: var(--r-ctl); font-weight: 700; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; }
+    .turn-banner.mine { background: var(--brass); color: var(--brass-ink); }
+    .turn-banner.wait { background: var(--panel-2); color: var(--muted); font-weight: 500; }
+    .turn-banner.done { background: var(--panel-2); color: var(--ivory); }
+    .raise { display: grid; gap: 8px; }
+    .raise input[type=range] { width: 100%; accent-color: var(--brass); min-height: 28px; }
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+    .acts { display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 8px; }
+    .acts .btn { min-height: 52px; justify-content: space-between; }
+    @media (max-width: 1060px) { .game-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 860px) { .actionbar { grid-template-columns: 1fr; } .acts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 720px) {
+      .table-area { aspect-ratio: auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .felt { position: relative; inset: auto; grid-column: 1 / -1; grid-row: 1; border-radius: 28px; min-height: 190px; border-width: 12px; }
+      .felt { display: grid; place-items: center; padding: 14px 6px; }
+      .board { position: static; transform: none; width: auto; }
+      .seat { position: static; transform: none; width: auto; }
+      .seat.hero { grid-column: 1 / -1; }
+      .bet { display: none; }
+      .card { width: 46px; height: 64px; } .card .rk { font-size: 17px; } .card .st { top: 21px; font-size: 13px; } .card .big { font-size: 21px; }
+    }
+
+
+    /* ---------- 牌桌動畫：發牌、翻牌、下注、收池、派彩 ---------- */
+    @keyframes dealIn { from { opacity: 0; transform: translate(var(--dx, 0), var(--dy, -70px)) rotate(-14deg) scale(.55); } }
+    @keyframes flipX { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+    @keyframes backOff { 0%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+    @keyframes betIn { from { left: var(--sx); top: var(--sy); opacity: 0; transform: translate(-50%, -50%) scale(.6); } 35% { opacity: 1; } }
+    @keyframes fly { from { left: var(--sx); top: var(--sy); opacity: 1; } 85% { opacity: 1; } to { opacity: 0; } }
+    @keyframes winIn { 0% { box-shadow: 0 0 0 0 rgba(240, 192, 99, .9); } 100% { box-shadow: 0 0 0 18px rgba(240, 192, 99, 0); } }
+    .card.deal { animation: dealIn .38s cubic-bezier(.2, .8, .3, 1) both; animation-delay: var(--d, 0s); }
+    .card.flip { animation: flipX .46s ease-in-out both; animation-delay: var(--d, 0s); }
+    .card.deal.flip { animation: dealIn .38s cubic-bezier(.2, .8, .3, 1) both, flipX .46s ease-in-out both; animation-delay: var(--d, 0s), var(--d2, .4s); }
+    .card.flip::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 3px solid var(--ivory); background: #6e1f2a repeating-linear-gradient(45deg, rgba(240, 192, 99, .28) 0 2px, transparent 2px 8px); animation: backOff .46s both; animation-delay: var(--d, 0s); }
+    .card.deal.flip::after { animation-delay: var(--d2, .4s); }
+    .bet.bet-in { animation: betIn .45s cubic-bezier(.2, .8, .3, 1) both; animation-delay: var(--d, 0s); }
+    .ghost { position: absolute; transform: translate(-50%, -50%); z-index: 3; display: flex; pointer-events: none; animation: fly .5s cubic-bezier(.5, 0, .5, 1) both; animation-delay: var(--d, 0s); }
+    .ghost .chip-ico { width: 20px; height: 20px; box-shadow: inset 0 0 0 4px var(--brass), 0 2px 4px rgba(0, 0, 0, .5); }
+    .ghost .chip-ico + .chip-ico { margin-left: -12px; margin-top: -4px; }
+    .ghost.to-winner { animation-duration: .7s; }
+    @keyframes winReveal { from { background: rgba(13, 29, 23, .94); border-color: var(--line-2); } }
+    @keyframes inkReveal { from { color: var(--ivory); } }
+    @keyframes brassReveal { from { color: var(--brass-hi); } }
+    .seat-plate.win-in { animation: winReveal .3s ease-out both, winIn .9s ease-out 2 both; animation-delay: var(--wd, 0s), var(--wd, 0s); }
+    .seat-plate.win-in .seat-name, .seat-plate.win-in .seat-status { animation: inkReveal .3s ease-out both; animation-delay: var(--wd, 0s); }
+    .seat-plate.win-in .seat-stack { animation: brassReveal .3s ease-out both; animation-delay: var(--wd, 0s); }
+    @media (max-width: 720px) { .ghost { display: none; } }
+    /* ---------- 回放 ---------- */
+    .history-layout { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .hand-list { display: grid; gap: 6px; max-height: 720px; overflow-y: auto; padding-right: 4px; }
+    .hand-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+    .hand-item:hover { border-color: var(--line-2); }
+    .hand-item[aria-current="true"] { border-color: var(--brass); background: var(--panel-2); }
+    .hand-item .meta { font-size: 13px; color: var(--muted); }
+    .hand-item .res { font-size: 20px; text-align: right; }
+    .replay-felt { border-radius: 26px; border: 14px solid var(--rail); background: radial-gradient(ellipse at 50% 42%, #2f936c 0%, var(--felt) 45%, var(--felt-deep) 100%); box-shadow: inset 0 0 0 3px rgba(240, 192, 99, .55); padding: 24px; display: grid; justify-items: center; gap: 14px; }
+    .step-text { background: rgba(0, 0, 0, .35); padding: 6px 14px; border-radius: 8px; font-size: 15px; text-align: center; }
+    .scrub { width: 100%; accent-color: var(--brass); }
+    .streets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .streets section { background: var(--room); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .streets h4 { margin: 0 0 6px; font-size: 14px; color: var(--brass-hi); }
+    .streets ul { margin: 0; padding: 0; list-style: none; font-size: 14px; display: grid; gap: 2px; }
+    .streets li.now { color: var(--brass-hi); font-weight: 700; }
+    @media (max-width: 960px) { .history-layout { grid-template-columns: 1fr; } .hand-list { max-height: 340px; } }
+    @media (max-width: 560px) { .streets { grid-template-columns: 1fr; } }
+
+    /* ---------- 分析 ---------- */
+    .gate { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+    .meter { height: 10px; border-radius: 999px; background: var(--room); overflow: hidden; flex: 1; min-width: 160px; }
+    .meter span { display: block; height: 100%; background: var(--brass); }
+    .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 560px) { .metric .val { font-size: 30px; } .metric { padding: 16px; } }
+    .metric .val { font-size: 40px; line-height: 1.1; margin: 6px 0 4px; }
+    .metric .lbl { font-weight: 700; }
+    .metric .exp { font-size: 14px; color: var(--muted); }
+    .metric .note { font-size: 14px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chart-box { height: 320px; position: relative; }
+    .leak { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); }
+    .leak:first-of-type { border-top: 0; padding-top: 0; }
+    .sev { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; height: fit-content; white-space: nowrap; min-width: 64px; text-align: center; }
+    .sev.high { background: var(--danger); color: #fff; } .sev.medium { background: var(--brass); color: var(--brass-ink); } .sev.low { background: var(--line-2); color: var(--ivory); }
+    .leak .advice { margin-top: 6px; color: var(--win); }
+    @media (max-width: 960px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .charts { grid-template-columns: 1fr; } }
+
+    /* ---------- 後台 ---------- */
+    table.data { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+    table.data th { text-align: left; font-size: 13px; font-weight: 500; color: var(--faint); padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line-2); }
+    table.data td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
+    table.data .r { text-align: right; }
+    .alert-list { display: grid; gap: 10px; }
+    .alert { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 12px 14px; border-radius: 10px; background: rgba(201, 68, 47, .14); border: 1px solid rgba(242, 148, 132, .45); }
+    .scroll-x { overflow-x: auto; }
+
+    /* ---------- 對話框與通知 ---------- */
+    .backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(4, 10, 8, .72); display: grid; place-items: center; padding: 16px; }
+    .dialog { width: min(480px, 100%); max-height: 90vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line-2); border-radius: 18px; padding: 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); animation: pop .18s ease-out; }
+    .dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 16px; }
+    .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 22px; }
+    .icon-btn { width: 40px; height: 40px; border-radius: 10px; border: 0; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; flex: none; }
+    .icon-btn:hover { background: var(--panel-2); color: var(--ivory); }
+    .icon-btn svg { width: 20px; height: 20px; }
+    .demo-accounts { display: grid; gap: 8px; }
+    .demo-accounts button { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; text-align: left; background: var(--room); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+    .demo-accounts button:hover { border-color: var(--brass); }
+    .demo-accounts b { grid-row: span 2; align-self: center; font-family: var(--num); font-size: 18px; min-width: 56px; }
+    .demo-accounts span { font-size: 14px; color: var(--muted); }
+    .divider { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 14px; margin: 20px 0 12px; }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .result-amount { font-size: 48px; line-height: 1; color: var(--brass-hi); margin: 8px 0; }
+    .verify { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 12px; }
+    .verify.ok { background: rgba(143, 224, 178, .12); border: 1px solid rgba(143, 224, 178, .45); }
+    .verify.bad { background: rgba(201, 68, 47, .14); border: 1px solid rgba(242, 148, 132, .45); }
+    .verify svg { width: 28px; height: 28px; }
+    details summary { cursor: pointer; color: var(--muted); min-height: 32px; }
+    #toast { position: fixed; right: 20px; bottom: 20px; z-index: 70; display: grid; gap: 8px; max-width: min(420px, calc(100vw - 40px)); }
+    .toast { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 12px 8px 12px 16px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 16px 40px rgba(0, 0, 0, .45); animation: pop .18s ease-out; }
+    .toast.err { background: #3a1a14; border-color: rgba(242, 148, 132, .6); }
+    @keyframes pop { from { opacity: 0; transform: translateY(8px); } }
+    .empty { text-align: center; padding: 56px 20px; display: grid; justify-items: center; gap: 14px; }
+    .empty p { max-width: 46ch; color: var(--muted); }
+    .loading { padding: 56px 20px; text-align: center; color: var(--muted); }
+    footer.foot { border-top: 1px solid var(--line); padding: 18px 0 28px; font-size: 13px; color: var(--faint); }
+    footer.foot .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
   </style>
 </head>
-<body class="font-display text-slate-100 min-h-screen antialiased">
-  <div class="min-h-screen bg-gradient-to-br from-ink-950 via-ink-900 to-[#0a1a16]">
-    <header class="sticky top-0 z-40 border-b border-white/10 bg-ink-950/85 backdrop-blur-xl">
-      <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
-        <div class="flex items-center gap-3 mr-2 shrink-0 cursor-pointer" onclick="setTab('room')">
-          <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-felt-400 to-felt-700 grid place-items-center font-black text-ink-950 shadow-glow">♠</div>
-          <div>
-            <div class="text-sm tracking-[0.22em] text-gold-400 font-semibold">ACEFORGE</div>
-            <div class="text-[11px] text-slate-400 -mt-0.5">FastAPI · SQLite · WebSocket 實戰版</div>
-          </div>
+<body>
+  <a href="#main" class="sr-only">跳到主要內容</a>
+  <header class="top">
+    <div class="wrap">
+      <button class="brand" onclick="setTab('room')" aria-label="AceForge，回到大廳">
+        <span class="brand-mark" aria-hidden="true">♠</span>
+        <span class="brand-name">AceForge</span>
+      </button>
+      <nav class="tabs" id="tabBar" aria-label="主要功能"></nav>
+      <div class="account">
+        <span class="conn" id="connStatus">連線中</span>
+        <div class="balance hidden" id="balancePill" title="目前籌碼">
+          <span class="chip-ico" aria-hidden="true"></span><span class="num" id="bankrollLabel">$0</span>
         </div>
-        <nav class="flex flex-1 gap-1.5 overflow-x-auto min-w-0" id="tabBar"></nav>
-        <div class="ml-auto flex items-center gap-2.5 text-sm shrink-0">
-          <div class="hidden sm:flex items-center gap-2 rounded-full border border-gold-500/30 bg-gold-500/10 px-3 py-1">
-            <div class="chip"></div>
-            <span class="text-gold-400 font-semibold" id="bankrollLabel">$0</span>
-          </div>
-          <button onclick="openAuthModal()" class="text-right leading-tight hover:bg-white/5 px-2.5 py-1 rounded-xl transition">
-            <div class="font-semibold" id="playerNameLabel">未登入</div>
-            <div class="text-[11px] text-emerald-300" id="playerSubLabel">點擊登入</div>
-          </button>
-        </div>
+        <button class="btn btn-sm" id="accountBtn" onclick="openAuthModal()">登入</button>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
-      <section id="view-room" class="view active space-y-6"></section>
-      <section id="view-game" class="view space-y-4"></section>
-      <section id="view-history" class="view space-y-4"></section>
-      <section id="view-analyzer" class="view space-y-6"></section>
-      <section id="view-admin" class="view space-y-6"></section>
-    </main>
-  </div>
+  <main id="main" class="wrap" tabindex="-1">
+    <section id="view-room" class="view active" aria-labelledby="h-room"></section>
+    <section id="view-game" class="view"></section>
+    <section id="view-history" class="view"></section>
+    <section id="view-analyzer" class="view"></section>
+    <section id="view-admin" class="view"></section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <span>AceForge · 線上德州撲克多人對戰與策略分析平台</span>
+      <span>FastAPI + SQLite + WebSocket · <a href="/docs" target="_blank" rel="noopener">API 文件</a></span>
+    </div>
+  </footer>
 
   <div id="modalRoot"></div>
-  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden"></div>
+  <div id="toast" aria-live="polite"></div>
 
   <script>
     const SUITS = { s: "♠", h: "♥", d: "♦", c: "♣" };
-    const SUIT_COLOR = { s: "#0f172a", h: "#c81e1e", d: "#c81e1e", c: "#0f172a" };
+    const SUIT_NAME = { s: "黑桃", h: "紅心", d: "方塊", c: "梅花" };
+    const ICON = {
+      close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+      lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+      gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="1"/><path d="M3 13h18M12 9v12M12 9S10 4 7.5 5 9 9 12 9zm0 0s2-5 4.5-4S15 9 12 9z"/></svg>',
+      plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+      wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>',
+      refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+      shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5" stroke-linecap="round"/></svg>',
+      check: '<svg viewBox="0 0 24 24" fill="none" stroke="#8fe0b2" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>',
+      cross: '<svg viewBox="0 0 24 24" fill="none" stroke="#f29484" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg>',
+      first: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
+      prev: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 5v14L6 12z"/></svg>',
+      next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg>',
+      play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>',
+      pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+      warn: '<svg viewBox="0 0 24 24" fill="none" stroke="#f29484" stroke-width="2" stroke-linecap="round" aria-hidden="true" width="22" height="22"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>'
+    };
 
     const state = {
       tab: "room",
       token: localStorage.getItem("aceforge_token") || null,
       player: null,
       rooms: [],
+      roomsLoaded: false,
       currentRoomId: null,
       game: null,
       ws: null,
       latencyMs: null,
+      apiOk: null,
       raiseAmount: 200,
       hands: [],
       selectedHandId: null,
@@ -157,420 +390,400 @@
       replayTimer: null,
       analyzer: null,
       adminData: null,
-      charts: { radar: null, line: null }
+      charts: { radar: null, line: null },
+      lastFocus: null,
+      prevView: null,
+      animTail: 0,
+      modalOnEnter: null
     };
 
+    const $ = (id) => document.getElementById(id);
+    const fmt = (n) => (n < 0 ? "−$" : "$") + Math.abs(Math.round(n || 0)).toLocaleString("en-US");
+    const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + "$" + Math.abs(Math.round(n || 0)).toLocaleString("en-US");
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    const todayLocal = () => new Date().toLocaleDateString("sv-SE");
+    const STREET = { preflop: "翻牌前", flop: "翻牌", turn: "轉牌", river: "河牌", showdown: "攤牌" };
+
     function getTabs() {
-      const base = [
-        { id: "room", label: "房間大廳", sub: "Room" },
-        { id: "game", label: "UC1 即時對戰", sub: "PokerGame" },
-        { id: "history", label: "UC2 歷史回放", sub: "HandHistory" },
-        { id: "analyzer", label: "UC3 策略分析", sub: "StrategyAnalyzer" }
+      const tabs = [
+        { id: "room", label: "大廳", uc: "房間大廳" },
+        { id: "game", label: "牌桌", uc: "UC1 進行牌局對戰" },
+        { id: "history", label: "牌局回放", uc: "UC2 查看對局歷史記錄" },
+        { id: "analyzer", label: "打法分析", uc: "UC3 查看策略分析報告" }
       ];
-      if (state.player && state.player.is_admin) {
-        base.push({ id: "admin", label: "管理員後台", sub: "Admin" });
-      }
-      return base;
+      if (state.player && state.player.is_admin) tabs.push({ id: "admin", label: "管理後台", uc: "管理員端" });
+      return tabs;
     }
 
-    const fmt = (n) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n || 0)).toLocaleString("en-US");
-    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-
-    function cardHtml(card, sm = false) {
-      if (!card) return `<div class="card-slot ${sm ? "sm" : ""}"></div>`;
-      const color = SUIT_COLOR[card.s];
-      const suit = SUITS[card.s];
-      return `<div class="card-face ${sm ? "sm" : ""}" style="color:${color}">
-        <div class="leading-none">${card.r}<span class="text-[13px]">${suit}</span></div>
-        <div class="text-right text-lg leading-none">${suit}</div>
-      </div>`;
+    function cardHtml(card, sm = false, anim = "", d = 0, d2 = null) {
+      if (!card) return `<div class="card slot ${sm ? "sm" : ""}" aria-hidden="true"></div>`;
+      const red = card.s === "h" || card.s === "d";
+      const s = SUITS[card.s];
+      const st = anim ? ` style="--d:${d.toFixed(2)}s${d2 !== null ? `;--d2:${d2.toFixed(2)}s` : ""}"` : "";
+      return `<div class="card ${red ? "red" : "black"} ${sm ? "sm" : ""} ${anim}"${st} role="img" aria-label="${SUIT_NAME[card.s]} ${card.r}">
+        <span class="rk">${card.r}</span><span class="st">${s}</span><span class="big">${s}</span></div>`;
     }
-    const backs = (n, sm = false) => Array.from({ length: n }, () => `<div class="card-back ${sm ? "sm" : ""}"></div>`).join("");
+    const backs = (n, sm = false) => Array.from({ length: n }, () => `<div class="card back ${sm ? "sm" : ""}" aria-hidden="true"></div>`).join("");
 
+    /* ---------- 通知 ---------- */
     function showBanner(msg, isError = false) {
-      const el = document.getElementById("toastBanner");
-      el.className = `fixed bottom-5 right-5 z-50 toast-in px-4 py-2.5 rounded-xl border text-sm font-medium shadow-xl ${
-        isError ? "bg-rose-950/95 border-rose-400/40 text-rose-200" : "bg-emerald-950/95 border-emerald-400/40 text-emerald-200"
-      }`;
-      el.textContent = msg;
-      el.classList.remove("hidden");
-      clearTimeout(window.__bannerTimer);
-      window.__bannerTimer = setTimeout(() => el.classList.add("hidden"), 2800);
+      const box = $("toast");
+      const el = document.createElement("div");
+      el.className = "toast" + (isError ? " err" : "");
+      el.setAttribute("role", isError ? "alert" : "status");
+      el.innerHTML = `<span>${esc(msg)}</span><button class="icon-btn" aria-label="關閉通知">${ICON.close}</button>`;
+      el.querySelector("button").onclick = () => el.remove();
+      box.appendChild(el);
+      while (box.children.length > 3) box.firstChild.remove();
+      setTimeout(() => el.remove(), isError ? 7000 : 3500);
     }
 
-    function openModal(html) {
-      document.getElementById("modalRoot").innerHTML = `<div class="fixed inset-0 z-50 grid place-items-center bg-black/65 px-4 backdrop-blur-sm">
-        <div class="toast-in max-w-lg w-full rounded-2xl border border-gold-500/30 bg-ink-800 p-6 shadow-2xl max-h-[90vh] overflow-y-auto">${html}</div>
-      </div>`;
+    /* ---------- 對話框：Esc 關閉、點背景關閉、聚焦第一個欄位、關閉後還原焦點 ---------- */
+    function openModal(html, opts = {}) {
+      if (!$("modalRoot").innerHTML) state.lastFocus = document.activeElement;
+      state.modalOnEnter = opts.onEnter || null;
+      $("modalRoot").innerHTML = `<div class="backdrop" data-backdrop>
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">${html}</div></div>`;
+      const dlg = $("modalRoot").querySelector(".dialog");
+      $("modalRoot").querySelector("[data-backdrop]").addEventListener("mousedown", (e) => { if (e.target.dataset.backdrop !== undefined) closeModal(); });
+      const first = dlg.querySelector("input, [data-autofocus]") || dlg.querySelector("button.btn-primary") || dlg.querySelector("button");
+      if (first) first.focus();
     }
-    function closeModal() { document.getElementById("modalRoot").innerHTML = ""; }
+    function modalHead(title, sub = "") {
+      return `<div class="dialog-head"><div><h2 id="dlgTitle">${title}</h2>${sub ? `<p class="muted" style="margin-top:6px">${sub}</p>` : ""}</div>
+        <button class="icon-btn" onclick="closeModal()" aria-label="關閉">${ICON.close}</button></div>`;
+    }
+    function closeModal() {
+      $("modalRoot").innerHTML = "";
+      state.modalOnEnter = null;
+      if (state.lastFocus && document.contains(state.lastFocus)) state.lastFocus.focus();
+      state.lastFocus = null;
+    }
+    const modalOpen = () => !!$("modalRoot").innerHTML;
+    function confirmModal({ title, body, confirmLabel, danger = false, onConfirm }) {
+      openModal(`${modalHead(esc(title))}<p class="muted">${body}</p>
+        <div class="dialog-actions"><button class="btn" onclick="closeModal()" data-autofocus>取消</button>
+        <button class="btn ${danger ? "btn-danger" : "btn-primary"}" id="confirmBtn">${esc(confirmLabel)}</button></div>`);
+      $("confirmBtn").onclick = async () => { closeModal(); await onConfirm(); };
+    }
 
     async function api(path, opts = {}) {
       const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
       if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
-      const res = await fetch(path, { ...opts, headers });
+      let res;
+      try { res = await fetch(path, { ...opts, headers }); }
+      catch { setConn(false); throw new Error("連不上伺服器，請確認伺服器視窗仍在執行。"); }
+      setConn(true);
       let data = {};
       try { data = await res.json(); } catch {}
       if (!res.ok) {
-        throw new Error(data.detail || `請求失敗 (${res.status})`);
+        const d = data.detail;
+        const msg = Array.isArray(d) ? "輸入的資料格式不正確，請檢查後再試一次。" : (d || `請求失敗（${res.status}）`);
+        const err = new Error(msg); err.status = res.status; throw err;
       }
       return data;
     }
+    function setConn(ok) {
+      state.apiOk = ok;
+      const el = $("connStatus");
+      el.className = "conn " + (ok ? "ok" : "bad");
+      el.textContent = ok ? (state.latencyMs !== null ? `已連線 · ${state.latencyMs} ms` : "已連線") : "連線中斷";
+    }
 
-    /* ========== 導覽與分頁 ========== */
+    /* ---------- 導覽 ---------- */
     function renderTabs() {
-      const tabs = getTabs();
-      document.getElementById("tabBar").innerHTML = tabs.map((t) => {
-        const on = state.tab === t.id;
-        return `<button onclick="setTab('${t.id}')" class="px-3 py-2 rounded-xl text-left whitespace-nowrap shrink-0 transition ${
-          on ? "bg-felt-700 text-white shadow-glow" : "text-slate-300 hover:bg-white/5"
-        }">
-          <div class="text-sm font-semibold">${t.label}</div>
-          <div class="text-[10px] ${on ? "text-emerald-100/80" : "text-slate-500"}">${t.sub}</div>
-        </button>`;
-      }).join("");
-      document.getElementById("bankrollLabel").textContent = state.player ? fmt(state.player.chips) : "$0";
-      document.getElementById("playerNameLabel").textContent = state.player ? state.player.username : "未登入";
-      document.getElementById("playerSubLabel").textContent = state.player
-        ? `${state.player.player_id}${state.player.is_admin ? " · 管理員" : " · 已連線"}`
-        : "點擊登入 / 註冊";
+      const g = state.game;
+      const myTurn = g && g.is_my_turn && g.status === "playing";
+      $("tabBar").innerHTML = getTabs().map(t => `<button onclick="setTab('${t.id}')" title="${esc(t.uc)}" ${state.tab === t.id ? 'aria-current="page"' : ""}>${t.label}${t.id === "game" && myTurn && state.tab !== "game" ? '<span class="tab-dot">輪到你</span>' : ""}</button>`).join("");
+      const p = state.player;
+      $("balancePill").classList.toggle("hidden", !p);
+      $("bankrollLabel").textContent = p ? fmt(p.chips) : "$0";
+      $("accountBtn").textContent = p ? p.username : "登入";
+      $("accountBtn").setAttribute("aria-label", p ? `帳號：${p.username}，開啟帳號選單` : "登入或註冊");
+      document.title = (myTurn ? "輪到你 · " : "") + "AceForge 線上德州撲克";
     }
 
     async function setTab(id) {
       stopReplayTimer();
       state.tab = id;
-      ["room", "game", "history", "analyzer", "admin"].forEach((k) => {
-        const el = document.getElementById("view-" + k);
-        if (el) el.classList.toggle("active", k === id);
-      });
+      ["room", "game", "history", "analyzer", "admin"].forEach(k => { const el = $("view-" + k); if (el) el.classList.toggle("active", k === id); });
       renderTabs();
+      window.scrollTo({ top: 0 });
       if (id === "room") await loadRooms();
       if (id === "game") renderGame();
       if (id === "history") await loadHistory();
       if (id === "analyzer") await loadAnalyzer();
       if (id === "admin") await loadAdmin();
     }
+    const loadingHtml = (t) => `<div class="loading" role="status">${t}</div>`;
 
-    /* ========== 登入與註冊 ========== */
+    /* ---------- 登入與註冊 ---------- */
+    const DEMO = [
+      ["demo", "demo1234", "一般玩家，內含 60 手範例牌局，可直接看分析"],
+      ["alice", "alice1234", "一般玩家，用另一個分頁登入即可兩人對打"],
+      ["admin", "admin1234", "管理員，可進入管理後台"]
+    ];
     function openAuthModal(mode = "login") {
-      if (state.player && mode === "login") {
-        openModal(`
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-xl font-bold">帳號資訊</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
-          </div>
-          <div class="rounded-xl bg-ink-900/70 border border-white/10 p-4 space-y-1.5 text-sm mb-4">
-            <div>玩家名稱：<span class="font-bold text-white">${esc(state.player.username)}</span></div>
-            <div>玩家 ID：<span class="font-mono text-gold-400">${esc(state.player.player_id)}</span></div>
-            <div>目前籌碼：<span class="font-bold text-gold-400">${fmt(state.player.chips)}</span></div>
-            <div>權限：<span class="text-emerald-300">${state.player.is_admin ? "管理員 (Admin)" : "一般玩家"}</span></div>
-          </div>
-          <div class="flex flex-wrap gap-2 mb-4">
-            <button onclick="quickLogin('demo','demo1234')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">切換 demo</button>
-            <button onclick="quickLogin('alice','alice1234')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">切換 alice（雙開對戰）</button>
-            <button onclick="quickLogin('admin','admin1234')" class="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/30 hover:bg-amber-500/30 text-xs text-amber-200">切換 admin（後台）</button>
-          </div>
-          <div class="flex gap-2">
-            <button onclick="doLogout()" class="flex-1 py-2.5 rounded-xl bg-rose-600/80 hover:bg-rose-500 font-bold">登出</button>
-            <button onclick="closeModal()" class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15">關閉</button>
-          </div>
-        `);
+      const p = state.player;
+      if (p && mode === "login") {
+        openModal(`${modalHead(esc(p.username), `${esc(p.player_id)} · ${p.is_admin ? "管理員" : "一般玩家"}`)}
+          <div class="panel" style="background:var(--room)"><div class="muted" style="font-size:14px">目前籌碼</div><div class="num" style="font-size:36px;color:var(--brass-hi)">${fmt(p.chips)}</div></div>
+          <div class="divider">切換展示帳號</div>
+          <div class="demo-accounts">${DEMO.filter(d => d[0] !== p.username).map((d, i) => `<button ${i === 0 ? "data-autofocus" : ""} onclick="quickLogin('${d[0]}','${d[1]}')"><b>${d[0]}</b><span>${d[2]}</span></button>`).join("")}</div>
+          <div class="dialog-actions"><button class="btn btn-danger" onclick="doLogout()">登出</button></div>`);
         return;
       }
       const isReg = mode === "register";
-      openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-xl font-bold">${isReg ? "註冊新帳號" : "登入 AceForge"}</h3>
-          <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
-        </div>
-        <div class="space-y-3">
-          <input id="authUser" placeholder="帳號名稱" class="w-full rounded-xl bg-ink-900 border border-white/15 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400" />
-          <input id="authPass" type="password" placeholder="密碼（至少 4 碼）" class="w-full rounded-xl bg-ink-900 border border-white/15 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400" />
-          <button onclick="submitAuth('${mode}')" class="w-full py-2.5 rounded-xl bg-felt-500 hover:bg-felt-400 text-ink-950 font-bold">${isReg ? "建立帳號（送 $15,000）" : "登入"}</button>
-        </div>
-        <div class="mt-4 pt-4 border-t border-white/10 space-y-2">
-          <div class="text-xs text-slate-400">展示用快速登入：</div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="quickLogin('demo','demo1234')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">demo（含 60 局範例）</button>
-            <button onclick="quickLogin('alice','alice1234')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">alice（雙分頁對戰）</button>
-            <button onclick="quickLogin('admin','admin1234')" class="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/30 text-amber-200 text-xs">admin（管理員後台）</button>
-          </div>
-          <div class="text-xs text-slate-400 pt-1">
-            ${isReg
-              ? `已有帳號？<button onclick="openAuthModal('login')" class="text-emerald-300 underline">返回登入</button>`
-              : `沒有帳號？<button onclick="openAuthModal('register')" class="text-emerald-300 underline">免費註冊</button>`}
-          </div>
-        </div>
-      `);
+      openModal(`${modalHead(isReg ? "建立帳號" : "登入 AceForge", isReg ? "新帳號會拿到 $15,000 起始籌碼。" : "")}
+        <form class="stack" onsubmit="event.preventDefault(); submitAuth('${mode}')" novalidate>
+          <div class="field"><label for="authUser">帳號名稱</label>
+            <input id="authUser" class="input" autocomplete="username" required minlength="2" maxlength="24" aria-describedby="authErr" /></div>
+          <div class="field"><label for="authPass">密碼</label>
+            <input id="authPass" class="input" type="password" autocomplete="${isReg ? "new-password" : "current-password"}" required minlength="4" aria-describedby="authErr authHint" />
+            ${isReg ? '<span class="hint" id="authHint">至少 4 個字元</span>' : ""}</div>
+          <p class="form-error" id="authErr" role="alert"></p>
+          <button class="btn btn-primary btn-block" type="submit">${isReg ? "建立帳號" : "登入"}</button>
+        </form>
+        <p class="muted" style="margin-top:14px;font-size:15px">${isReg ? `已經有帳號？<button class="btn-quiet btn btn-sm" onclick="openAuthModal('login')">改為登入</button>` : `還沒有帳號？<button class="btn-quiet btn btn-sm" onclick="openAuthModal('register')">建立帳號</button>`}</p>
+        ${isReg ? "" : `<div class="divider">或用展示帳號</div>
+        <div class="demo-accounts">${DEMO.map(d => `<button onclick="quickLogin('${d[0]}','${d[1]}')"><b>${d[0]}</b><span>${d[2]}</span></button>`).join("")}</div>`}`);
     }
 
     async function submitAuth(mode) {
-      const username = document.getElementById("authUser").value.trim();
-      const password = document.getElementById("authPass").value;
+      const username = $("authUser").value.trim();
+      const password = $("authPass").value;
+      const errEl = $("authErr");
+      $("authUser").removeAttribute("aria-invalid"); $("authPass").removeAttribute("aria-invalid");
+      if (username.length < 2) { errEl.textContent = "帳號名稱至少要 2 個字元。"; $("authUser").setAttribute("aria-invalid", "true"); $("authUser").focus(); return; }
+      if (password.length < 4) { errEl.textContent = "密碼至少要 4 個字元。"; $("authPass").setAttribute("aria-invalid", "true"); $("authPass").focus(); return; }
       try {
-        const res = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ username, password })
-        });
-        state.token = res.token;
-        state.player = res.player;
-        localStorage.setItem("aceforge_token", res.token);
-        closeModal();
-        showBanner(`歡迎回來，${res.player.username}！`);
-        renderTabs();
-        await setTab("room");
+        const res = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+        await afterLogin(res, mode === "register" ? `帳號已建立，歡迎 ${res.player.username}` : `歡迎回來，${res.player.username}`);
       } catch (e) {
-        showBanner(e.message, true);
+        errEl.textContent = e.status === 401 ? "帳號或密碼不正確，請再試一次。" : e.message;
+        $("authPass").setAttribute("aria-invalid", "true");
+        $("authPass").select();
       }
     }
-
+    async function afterLogin(res, msg) {
+      state.token = res.token;
+      state.player = res.player;
+      state.game = null; state.currentRoomId = null;
+      state.analyzer = null; state.hands = []; state.selectedHandId = null;
+      if (state.ws) { state.ws.close(); state.ws = null; }
+      localStorage.setItem("aceforge_token", res.token);
+      closeModal();
+      showBanner(msg);
+      renderTabs();
+      await setTab("room");
+    }
     async function quickLogin(username, password) {
       try {
-        const res = await api("/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ username, password })
-        });
-        state.token = res.token;
-        state.player = res.player;
-        state.game = null;
-        if (state.ws) { state.ws.close(); state.ws = null; }
-        localStorage.setItem("aceforge_token", res.token);
-        closeModal();
-        showBanner(`已登入帳號：${res.player.username}`);
-        renderTabs();
-        await setTab("room");
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+        const res = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+        await afterLogin(res, `已登入 ${res.player.username}`);
+      } catch (e) { showBanner(e.message, true); }
     }
-
     async function doLogout() {
       try { await api("/api/auth/logout", { method: "POST" }); } catch {}
-      state.token = null;
-      state.player = null;
-      state.game = null;
+      state.token = null; state.player = null; state.game = null; state.currentRoomId = null;
       if (state.ws) { state.ws.close(); state.ws = null; }
       localStorage.removeItem("aceforge_token");
       closeModal();
-      renderTabs();
-      renderRoom();
+      showBanner("已登出");
+      await setTab("room");
     }
 
+    const rewardClaimedToday = () => state.player && state.player.last_daily_reward === todayLocal();
     async function claimReward() {
       if (!state.player) return openAuthModal("login");
       try {
         const res = await api("/api/player/daily-reward", { method: "POST" });
         state.player.chips = res.chips;
-        renderTabs();
-        renderRoom();
-        showBanner(res.message, !res.claimed);
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+        state.player.last_daily_reward = todayLocal();
+        renderTabs(); renderRoom();
+        showBanner(res.claimed ? `已領取每日獎勵 +$1,000` : "今天已經領過了，明天再來。", !res.claimed);
+      } catch (e) { showBanner(e.message, true); }
     }
 
-    /* ========== 房間大廳 ========== */
+    /* ---------- 大廳 ---------- */
     async function loadRooms() {
+      if (!state.roomsLoaded) $("view-room").innerHTML = loadingHtml("正在載入牌桌…");
       try {
         const t0 = performance.now();
         const data = await api("/api/rooms");
         state.latencyMs = Math.round(performance.now() - t0);
         state.rooms = data.rooms || [];
-      } catch (e) {
-        showBanner("無法連線至後端 API：" + e.message, true);
-      }
+        state.roomsLoaded = true;
+        setConn(true);
+      } catch (e) { showBanner(e.message, true); }
       renderRoom();
+    }
+
+    function roomBlockReason(r) {
+      if (!state.player) return "";
+      if (state.player.chips < r.big_blind * 2) return `籌碼不足：至少需要 ${fmt(r.big_blind * 2)}`;
+      return "";
     }
 
     function renderRoom() {
       const p = state.player;
-      const lat = state.latencyMs !== null ? `${state.latencyMs}ms` : "檢測中";
-      document.getElementById("view-room").innerHTML = `
-        <div class="grid lg:grid-cols-3 gap-4">
-          <div class="lg:col-span-2 rounded-2xl border border-white/10 bg-ink-800/70 p-5 scanline">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div class="text-xs tracking-widest text-gold-400">PLAYER PROFILE · SQLITE</div>
-                <h1 class="text-2xl font-bold mt-1">${p ? esc(p.username) : "訪客"} <span class="text-slate-400 text-base font-medium">${p ? esc(p.player_id) : "尚未登入"}</span></h1>
-                <p class="text-slate-400 text-sm mt-1">總籌碼 <span class="text-gold-400 font-semibold">${p ? fmt(p.chips) : "$0"}</span> · 真實資料庫即時同步</p>
-                <div class="flex flex-wrap gap-2 mt-3">
-                  ${p
-                    ? `<button onclick="claimReward()" class="px-3 py-1.5 rounded-lg bg-gold-500/20 border border-gold-400/40 text-gold-300 text-xs font-semibold hover:bg-gold-500/30">🎁 領取每日獎勵 (+$1,000)</button>
-                       <button onclick="openCreateRoomModal()" class="px-3 py-1.5 rounded-lg bg-felt-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-semibold hover:bg-felt-500/30">＋ 建立房間（支援私人密碼房）</button>
-                       <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-slate-300 text-xs hover:bg-white/10">📄 後端 Swagger API (/docs)</a>
-                       <button onclick="openLanModal()" class="px-3 py-1.5 rounded-lg bg-sky-500/15 border border-sky-400/35 text-sky-200 text-xs font-semibold hover:bg-sky-500/25">📱 跨裝置連線網址</button>`
-                    : `<button onclick="openAuthModal('login')" class="px-4 py-2 rounded-xl bg-felt-500 text-ink-950 text-xs font-bold">登入 / 註冊開始遊戲</button>`
-                  }
-                </div>
-              </div>
-              <div class="flex flex-col gap-2">
-                <span class="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 text-xs text-emerald-300">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>後端延遲：${lat} (&lt;500ms)
-                </span>
-                <span class="inline-flex items-center gap-2 rounded-full bg-sky-500/15 border border-sky-400/30 px-3 py-1 text-xs text-sky-300">
-                  <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>SHA-256 Commit-Reveal RNG：已啟用
-                </span>
-              </div>
-            </div>
+      const claimed = rewardClaimedToday();
+      const head = p ? `
+        <div class="lobby-head">
+          <div>
+            <h1 id="h-room">${esc(p.username)}，挑一張牌桌坐下</h1>
+            <p class="muted" style="margin-top:6px">空位會由電腦玩家補上，一個人也能開打。想和朋友對戰，就各自登入後進同一張桌。</p>
           </div>
-          <div class="rounded-2xl border border-white/10 bg-gradient-to-br from-felt-700/40 to-ink-800 p-5">
-            <div class="text-xs text-slate-400">公平性憑證與架構</div>
-            <div class="mt-2 font-mono text-[11px] text-emerald-300 break-all">UML: Player · Room · PokerGame · HandHistory · StrategyAnalyzer</div>
-            <div class="mt-3 text-sm text-slate-300">每手開局先產生 SHA-256 雜湊承諾（Commit），攤牌後公開原始 Seed 供驗證。開兩個分頁分別登入 <code class="text-gold-400">demo</code> 與 <code class="text-gold-400">alice</code> 即可即時雙人對戰！</div>
+          <div style="text-align:right">
+            <div class="muted" style="font-size:14px">你的籌碼</div>
+            <div class="num bal">${fmt(p.chips)}</div>
           </div>
         </div>
-        <div>
-          <div class="flex items-center justify-between mb-3">
-            <h2 class="text-lg font-semibold">選擇盲注級別加入牌桌（共 ${state.rooms.length} 間）</h2>
-            <button onclick="loadRooms()" class="text-xs text-slate-400 hover:text-white">↻ 重新整理</button>
+        <div class="row">
+          <button class="btn ${claimed ? "" : "btn-primary"}" onclick="claimReward()" ${claimed ? 'aria-disabled="true" title="每天可領一次"' : ""}>${ICON.gift}${claimed ? "今日獎勵已領取" : "領取每日獎勵 +$1,000"}</button>
+          <button class="btn" onclick="openCreateRoomModal()">${ICON.plus}建立牌桌</button>
+          <button class="btn btn-quiet" onclick="openLanModal()">${ICON.wifi}邀請同網路的朋友</button>
+        </div>` : `
+        <div class="lobby-head">
+          <div>
+            <h1 id="h-room">線上德州撲克，打完還能檢討每一手</h1>
+            <p class="muted" style="margin-top:6px">登入後就能入座。展示帳號免註冊，一鍵進場。</p>
           </div>
-          <div class="grid md:grid-cols-3 gap-4">
-            ${state.rooms.map((r) => `
-              <article class="rounded-2xl border border-white/10 bg-ink-800/80 overflow-hidden hover:border-gold-500/40 transition">
-                <div class="h-1.5 bg-gradient-to-r ${r.accent}"></div>
-                <div class="p-5 space-y-4">
-                  <div class="flex justify-between items-start gap-2">
-                    <div>
-                      <div class="text-xl font-bold">${esc(r.name)} ${r.is_private ? '<span class="text-xs align-middle text-fuchsia-300">🔒</span>' : ''}</div>
-                      <div class="text-gold-400 font-semibold mt-1">盲注 ${esc(r.blinds)}</div>
-                    </div>
-                    <span class="text-xs rounded-full bg-white/5 px-2.5 py-1 text-slate-300">${r.active_humans} 真人在線</span>
-                  </div>
-                  <p class="text-sm text-slate-400">${esc(r.tag)} · 買入 ${fmt(r.buy_in)}</p>
-                  <ul class="text-xs text-slate-400 space-y-1">
-                    <li>· WebSocket 即時狀態同步</li>
-                    <li>· 空位自動補 AI 機器人可單人 Demo</li>
-                    <li>· 結束自動寫入 SQLite HandHistory</li>
-                  </ul>
-                  <div class="flex gap-2">
-                    <button onclick="joinRoom('${r.room_id}', ${r.is_private})" class="flex-1 py-2.5 rounded-xl bg-felt-500 hover:bg-felt-400 text-ink-950 font-bold transition">加入牌桌</button>
-                    ${(!r.is_default && state.player && (r.created_by === state.player.player_id || state.player.is_admin))
-                      ? `<button onclick="deleteRoom('${r.room_id}', '${esc(r.name)}')" title="刪除房間" class="px-3.5 py-2.5 rounded-xl bg-rose-600/20 border border-rose-400/35 text-rose-300 hover:bg-rose-600/40 font-semibold text-sm transition">刪除</button>`
-                      : ""}
-                  </div>
-                </div>
-              </article>
-            `).join("")}
-          </div>
-        </div>
-      `;
-    }
+          <div><button class="btn btn-primary" onclick="openAuthModal('login')">登入開始遊戲</button></div>
+        </div>`;
 
+      const rooms = state.rooms.map(r => {
+        const reason = roomBlockReason(r);
+        const canDelete = !r.is_default && p && (r.created_by === p.player_id || p.is_admin);
+        const inRoom = state.currentRoomId === r.room_id && state.game;
+        return `<article class="room" aria-labelledby="rn-${esc(r.room_id)}">
+          <div class="row spread">
+            <h3 id="rn-${esc(r.room_id)}">${esc(r.name)}</h3>
+            ${r.is_private ? `<span class="tag">${ICON.lock}需要密碼</span>` : `<span class="tag">${esc(r.tag || "公開")}</span>`}
+          </div>
+          <div class="placard"><div><span class="num">${esc(r.blinds)}</span><small>小盲 / 大盲</small></div></div>
+          <dl class="room-meta">
+            <dt>買入</dt><dt>真人在座</dt><dt>座位</dt>
+            <dd>${fmt(r.buy_in)}</dd><dd>${r.active_humans} 人</dd><dd>${r.max_players} 人桌</dd>
+          </dl>
+          ${reason ? `<p class="reason">${reason}</p>` : ""}
+          <div class="row">
+            <button class="btn btn-primary" style="flex:1" onclick="joinRoom('${esc(r.room_id)}', ${r.is_private})" ${reason ? "disabled" : ""}>${inRoom ? "回到牌桌" : "入座"}</button>
+            ${canDelete ? `<button class="btn" onclick="deleteRoom('${esc(r.room_id)}')" aria-label="刪除 ${esc(r.name)}">刪除</button>` : ""}
+          </div>
+        </article>`;
+      }).join("");
+
+      $("view-room").innerHTML = `<div class="stack">${head}
+        <div class="row spread" style="margin-top:32px"><h2>牌桌（${state.rooms.length}）</h2>
+          <button class="btn btn-quiet btn-sm" onclick="loadRooms()">${ICON.refresh}重新整理</button></div>
+        ${state.rooms.length ? `<div class="grid rooms">${rooms}</div>` : `<div class="panel empty"><p>目前沒有牌桌。建立一張，邀朋友一起打。</p></div>`}
+      </div>`;
+    }
 
     async function openLanModal() {
       try {
         const info = await api("/api/network-info");
-        openModal(`
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-lg font-bold">📱 同網路跨裝置連線</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
-          </div>
-          <p class="text-sm text-slate-300 mb-3">確認手機、平板或組員筆電與這台電腦連在<b class="text-white">同一個 Wi-Fi</b>，在瀏覽器輸入以下網址：</p>
-          <div class="rounded-xl bg-ink-950 border border-sky-400/35 p-3.5 flex items-center justify-between gap-2 mb-4">
-            <span class="font-mono text-sky-300 text-sm break-all" id="lanUrlText">${esc(info.lan_url)}</span>
-            <button onclick="navigator.clipboard.writeText('${esc(info.lan_url)}').then(()=>showBanner('已複製連線網址！'))" class="shrink-0 px-3 py-1.5 rounded-lg bg-sky-500/25 border border-sky-400/40 text-sky-200 text-xs font-semibold hover:bg-sky-500/35">複製</button>
-          </div>
-          <ul class="text-xs text-slate-400 space-y-1.5 mb-4">
-            <li>• 兩台裝置各自登入不同帳號（如 <code class="text-gold-400">demo</code> 與 <code class="text-gold-400">alice</code>）</li>
-            <li>• 進入同一個房間後，任一方點右上角「<b class="text-slate-200">下一手牌 ↻</b>」即可同時入桌對戰</li>
-            <li>• 若連不上請確認 Windows 防火牆允許 Python / 8000 埠，或改連手機熱點</li>
-          </ul>
-          <button onclick="closeModal()" class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15">關閉</button>
-        `);
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+        openModal(`${modalHead("邀請同網路的朋友", "對方的手機或電腦要和這台電腦連在同一個 Wi-Fi。")}
+          <div class="field"><label for="lanUrl">請對方在瀏覽器開啟</label>
+            <div class="row" style="flex-wrap:nowrap"><input id="lanUrl" class="input" readonly value="${esc(info.lan_url)}" onclick="this.select()" />
+            <button class="btn" id="copyLan">複製</button></div></div>
+          <ol class="muted" style="margin:16px 0 0;padding-left:20px;font-size:15px;display:grid;gap:6px">
+            <li>兩人各自登入不同帳號，例如 demo 和 alice。</li>
+            <li>進入同一張牌桌，任一方按「下一手」就會一起發牌。</li>
+            <li>連不上時，請確認 Windows 防火牆允許 Python 使用 8000 埠，或改用手機熱點。</li>
+          </ol>
+          <div class="dialog-actions"><button class="btn" onclick="closeModal()" data-autofocus>完成</button></div>`);
+        $("copyLan").onclick = async () => {
+          try { await navigator.clipboard.writeText(info.lan_url); showBanner("已複製網址"); }
+          catch { $("lanUrl").select(); showBanner("請按 Ctrl+C 複製已選取的網址"); }
+        };
+      } catch (e) { showBanner(e.message, true); }
     }
 
     function openCreateRoomModal() {
-      openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-xl font-bold">建立新牌桌（支援私人房）</h3>
-          <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
-        </div>
-        <div class="space-y-3 text-sm">
-          <div>
-            <label class="text-xs text-slate-400">房間名稱</label>
-            <input id="rmName" placeholder="例如：期末 Demo 私人桌" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none focus:border-emerald-400" />
+      openModal(`${modalHead("建立牌桌", "設定密碼就成為私人桌，只有知道密碼的人能入座。")}
+        <form class="stack" onsubmit="event.preventDefault(); createRoom()" novalidate>
+          <div class="field"><label for="rmName">牌桌名稱</label><input id="rmName" class="input" maxlength="32" placeholder="期末展示桌" /></div>
+          <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+            <div class="field"><label for="rmSb">小盲</label><input id="rmSb" class="input" type="number" inputmode="numeric" value="25" min="5" max="1000" /></div>
+            <div class="field"><label for="rmBb">大盲</label><input id="rmBb" class="input" type="number" inputmode="numeric" value="50" min="10" max="2000" /></div>
+            <div class="field"><label for="rmBuy">買入</label><input id="rmBuy" class="input" type="number" inputmode="numeric" value="3000" min="200" max="100000" /></div>
           </div>
-          <div class="grid grid-cols-3 gap-2">
-            <div>
-              <label class="text-xs text-slate-400">小盲 SB</label>
-              <input id="rmSb" type="number" value="25" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none" />
-            </div>
-            <div>
-              <label class="text-xs text-slate-400">大盲 BB</label>
-              <input id="rmBb" type="number" value="50" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none" />
-            </div>
-            <div>
-              <label class="text-xs text-slate-400">買入籌碼</label>
-              <input id="rmBuy" type="number" value="3000" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none" />
-            </div>
-          </div>
-          <div>
-            <label class="text-xs text-slate-400">房間密碼（選填，留空為公開房）</label>
-            <input id="rmPwd" type="password" placeholder="輸入密碼設為私人房" class="w-full mt-1 rounded-xl bg-ink-900 border border-white/15 px-3 py-2 outline-none" />
-          </div>
-          <button onclick="createRoom()" class="w-full py-2.5 rounded-xl bg-felt-500 hover:bg-felt-400 text-ink-950 font-bold">建立房間</button>
-        </div>
-      `);
+          <div class="field"><label for="rmPwd">密碼（選填）</label><input id="rmPwd" class="input" type="password" autocomplete="new-password" maxlength="32" />
+            <span class="hint">留空就是公開桌。</span></div>
+          <p class="form-error" id="rmErr" role="alert"></p>
+          <div class="dialog-actions" style="margin-top:0"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn btn-primary" type="submit">建立牌桌</button></div>
+        </form>`);
     }
 
     async function createRoom() {
-      const name = document.getElementById("rmName").value.trim() || "自訂牌桌";
-      const small_blind = Number(document.getElementById("rmSb").value) || 25;
-      const big_blind = Number(document.getElementById("rmBb").value) || 50;
-      const buy_in = Number(document.getElementById("rmBuy").value) || 3000;
-      const password = document.getElementById("rmPwd").value.trim() || null;
+      const name = $("rmName").value.trim() || "自訂牌桌";
+      const small_blind = Number($("rmSb").value), big_blind = Number($("rmBb").value), buy_in = Number($("rmBuy").value);
+      const password = $("rmPwd").value.trim() || null;
+      const err = $("rmErr");
+      const bad = (id, msg) => { err.textContent = msg; $(id).setAttribute("aria-invalid", "true"); $(id).focus(); };
+      ["rmSb", "rmBb", "rmBuy"].forEach(id => $(id).removeAttribute("aria-invalid"));
+      if (!(small_blind >= 5 && small_blind <= 1000)) return bad("rmSb", "小盲要介於 5 到 1,000。");
+      if (!(big_blind >= 10 && big_blind <= 2000)) return bad("rmBb", "大盲要介於 10 到 2,000。");
+      if (big_blind <= small_blind) return bad("rmBb", "大盲必須大於小盲。");
+      if (!(buy_in >= 200 && buy_in <= 100000)) return bad("rmBuy", "買入要介於 200 到 100,000。");
+      if (buy_in < big_blind * 10) return bad("rmBuy", `買入至少要 10 個大盲（${fmt(big_blind * 10)}），才打得了幾手。`);
       try {
-        const res = await api("/api/rooms", {
-          method: "POST",
-          body: JSON.stringify({ name, small_blind, big_blind, buy_in, max_players: 6, password })
-        });
+        const res = await api("/api/rooms", { method: "POST", body: JSON.stringify({ name, small_blind, big_blind, buy_in, max_players: 6, password }) });
         closeModal();
-        showBanner(`已建立房間：${res.room.name}`);
+        showBanner(`已建立牌桌「${res.room.name}」`);
         await loadRooms();
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+      } catch (e) { err.textContent = e.message; }
     }
 
-
-    async function deleteRoom(roomId, roomName) {
-      if (!window.confirm(`確定要刪除房間「${roomName}」嗎？`)) return;
-      try {
-        await api(`/api/rooms/${roomId}`, { method: "DELETE" });
-        if (state.currentRoomId === roomId) {
-          state.currentRoomId = null;
-          state.game = null;
-          if (state.ws) { state.ws.close(); state.ws = null; }
+    function deleteRoom(roomId) {
+      const r = state.rooms.find(x => x.room_id === roomId);
+      const name = r ? r.name : "這張牌桌";
+      confirmModal({
+        title: `刪除「${name}」？`, body: "桌上進行中的牌局會直接結束，而且無法復原。已存的牌局紀錄不受影響。",
+        confirmLabel: "刪除牌桌", danger: true,
+        onConfirm: async () => {
+          try {
+            await api(`/api/rooms/${roomId}`, { method: "DELETE" });
+            if (state.currentRoomId === roomId) { state.currentRoomId = null; state.game = null; if (state.ws) { state.ws.close(); state.ws = null; } }
+            showBanner(`已刪除「${name}」`);
+            await loadRooms();
+          } catch (e) { showBanner(e.message, true); }
         }
-        showBanner(`已刪除房間：${roomName}`);
-        await loadRooms();
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+      });
     }
 
     async function joinRoom(roomId, isPrivate) {
       if (!state.player) return openAuthModal("login");
-      let password = null;
+      if (state.currentRoomId === roomId && state.game) return setTab("game");
       if (isPrivate) {
-        password = window.prompt("此為私人房，請輸入房間密碼：");
-        if (password === null) return;
+        const r = state.rooms.find(x => x.room_id === roomId);
+        openModal(`${modalHead(`入座「${esc(r ? r.name : "私人桌")}」`, "這是私人桌，請輸入建立者給你的密碼。")}
+          <form onsubmit="event.preventDefault(); doJoin('${esc(roomId)}', $('joinPwd').value)" novalidate>
+            <div class="field"><label for="joinPwd">牌桌密碼</label><input id="joinPwd" class="input" type="password" autocomplete="off" aria-describedby="joinErr" /></div>
+            <p class="form-error" id="joinErr" role="alert" style="margin-top:8px"></p>
+            <div class="dialog-actions"><button type="button" class="btn" onclick="closeModal()">取消</button><button class="btn btn-primary" type="submit">入座</button></div>
+          </form>`);
+        return;
       }
+      await doJoin(roomId, null);
+    }
+    async function doJoin(roomId, password) {
       try {
-        const res = await api(`/api/rooms/${roomId}/join`, {
-          method: "POST",
-          body: JSON.stringify({ password })
-        });
+        const res = await api(`/api/rooms/${roomId}/join`, { method: "POST", body: JSON.stringify({ password }) });
+        if (modalOpen()) closeModal();
         state.currentRoomId = roomId;
         state.game = res.game;
         state.raiseAmount = Math.max(res.game.min_raise, res.game.big_blind * 2);
         connectWebSocket(roomId);
         await setTab("game");
       } catch (e) {
-        showBanner(e.message, true);
+        const errEl = $("joinErr");
+        if (errEl) {
+          errEl.textContent = e.status === 403 ? "密碼不正確，請再確認一次。" : e.message;
+          $("joinPwd").setAttribute("aria-invalid", "true"); $("joinPwd").select();
+        } else showBanner(e.message, true);
       }
     }
 
@@ -579,160 +792,289 @@
       if (!state.token) return;
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/ws/rooms/${roomId}?token=${encodeURIComponent(state.token)}`);
-      ws.onopen = () => {
-        ws.send(JSON.stringify({ type: "ping", ts: Date.now() }));
-      };
+      ws.onopen = () => ws.send(JSON.stringify({ type: "ping", ts: Date.now() }));
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === "pong" && msg.ts) {
-          state.latencyMs = Date.now() - msg.ts;
-          const badge = document.getElementById("wsLatencyBadge");
-          if (badge) badge.textContent = `WS 延遲 ${state.latencyMs}ms`;
+          state.latencyMs = Date.now() - msg.ts; setConn(true);
         } else if (msg.type === "game_state") {
           const prevFinished = state.game && state.game.status === "finished";
           state.game = msg.game;
-          if (state.player && typeof msg.bankroll === "number") {
-            state.player.chips = msg.bankroll;
-            renderTabs();
-          }
+          if (state.player && typeof msg.bankroll === "number") state.player.chips = msg.bankroll;
+          renderTabs();
           if (state.tab === "game") renderGame();
-          if (!prevFinished && msg.game.status === "finished") {
-            showShowdownModal(msg.game);
-          }
-        } else if (msg.type === "error") {
-          showBanner(msg.message, true);
-        }
+          if (!prevFinished && msg.game.status === "finished") { const fg = msg.game; setTimeout(() => { if (state.game && state.game.game_id === fg.game_id && state.tab === "game") showShowdownModal(fg); }, state.tab === "game" ? (state.animTail || 0) * 1000 + 400 : 0); }
+        } else if (msg.type === "error") showBanner(msg.message, true);
       };
       ws.onclose = () => { if (state.ws === ws) state.ws = null; };
       state.ws = ws;
     }
 
-    /* ========== UC1 即時牌局對戰 ========== */
-    function renderGame() {
-      const g = state.game;
-      if (!g || !state.player) {
-        document.getElementById("view-game").innerHTML = `
-          <div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center">
-            <p class="text-slate-300 mb-4">${state.player ? "尚未加入牌桌，請先從大廳選擇房間。" : "請先登入帳號後再加入牌桌。"}</p>
-            <button onclick="${state.player ? "setTab('room')" : "openAuthModal('login')"}" class="px-5 py-2.5 rounded-xl bg-felt-500 text-ink-950 font-bold">
-              ${state.player ? "前往房間大廳" : "立即登入"}
-            </button>
-          </div>`;
-        return;
+    /* ---------- 牌桌（UC1）---------- */
+    function seatPositions(n) {
+      // 自己固定在下方中央，其他人沿著上半圈由左到右排開
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const th = (200 - (i + 1) * 220 / (n + 1)) * Math.PI / 180;
+        pts.push({ x: 50 + 47 * Math.cos(th), y: 47 - 41 * Math.sin(th), bx: 50 + 30 * Math.cos(th), by: 47 - 22 * Math.sin(th) });
       }
+      return pts;
+    }
+    const POT_POS = { x: 50, y: 37 };
+    const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ghostChip = (from, to, d, cls = "") =>
+      `<span class="ghost ${cls}" aria-hidden="true" style="left:${to.x}%;top:${to.y}%;--sx:${from.x}%;--sy:${from.y}%;--d:${d.toFixed(2)}s"><span class="chip-ico"></span><span class="chip-ico"></span></span>`;
 
-      const streetLabel = { preflop: "翻牌前 Preflop", flop: "翻牌 Flop", turn: "轉牌 Turn", river: "河牌 River", showdown: "攤牌 Showdown" }[g.street] || g.street;
-      const mySeat = g.seats.find(s => s.id === state.player.player_id) || g.seats[0];
-      const others = g.seats.filter(s => s.id !== mySeat.id);
-      const seatLeft = others[0];
-      const seatTop = others[1];
-      const seatRight = others[2];
-
-      const canAct = g.is_my_turn && g.status === "playing";
-      const callLabel = g.to_call > 0 ? `跟注 (Call ${fmt(g.to_call)})` : "過牌 (Check)";
-      const currentStreetLog = (g.log[g.street === "showdown" ? "river" : g.street] || []).slice(-6);
-
-      document.getElementById("view-game").innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="text-xs text-gold-400 tracking-widest">${esc(g.room_name)} · 盲注 ${esc(g.blinds)} · ${esc(g.game_id)}</div>
-            <h2 class="text-xl font-bold">即時牌局對戰 <span class="text-slate-400 text-sm font-medium">${streetLabel}</span></h2>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <span id="wsLatencyBadge" class="rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1 text-emerald-300">
-              ${state.latencyMs !== null ? `WS 延遲 ${state.latencyMs}ms` : "WebSocket 已連線"}
-            </span>
-            <button onclick="openRngModal()" class="rounded-full bg-sky-500/15 border border-sky-400/30 px-2.5 py-1 text-sky-300 hover:bg-sky-500/25 font-mono">
-              SHA-256: ${g.rng_commit_hash.slice(0, 10)}…
-            </button>
-            <button onclick="startNextHand()" class="rounded-full bg-white/10 hover:bg-white/20 px-3 py-1 text-white font-semibold">下一手牌 ↻</button>
-          </div>
-        </div>
-
-        <div class="rounded-[36px] felt-bg shadow-table p-5 md:p-7">
-          <div class="poker-grid">
-            ${seatTop ? seatHtml(seatTop, "seat-top", false) : ""}
-            ${seatLeft ? seatHtml(seatLeft, "seat-left", false) : ""}
-            <div class="board flex flex-col items-center gap-3 py-3">
-              <div class="px-5 py-1.5 rounded-full bg-black/45 border border-gold-500/40 text-gold-400 font-bold">Pot ${fmt(g.pot)}</div>
-              <div class="flex flex-wrap justify-center gap-2">${g.community_cards.map(c => cardHtml(c)).join("")}</div>
-              <div class="text-[11px] text-emerald-100/80">${g.status === "finished" ? `勝者：${g.winner_names.join("、")}（${g.win_hand_name}）` : g.is_my_turn ? "輪到你行動" : "等待其他玩家行動…"}</div>
-            </div>
-            ${seatRight ? seatHtml(seatRight, "seat-right", false) : ""}
-            ${seatHtml(mySeat, "seat-bottom", true)}
-          </div>
-        </div>
-
-        <div class="rounded-2xl border border-white/10 bg-ink-800/80 p-4 flex flex-wrap items-center gap-4">
-          <div>
-            <div class="text-xs text-slate-400 mb-1">你的底牌（${esc(mySeat.position)}）</div>
-            <div class="flex gap-2">${(mySeat.hole || []).map(c => cardHtml(c)).join("")}</div>
-          </div>
-          <div class="flex-1 min-w-[210px] space-y-1.5">
-            <div class="text-sm text-slate-300">桌上籌碼 <span class="text-gold-400 font-semibold">${fmt(mySeat.stack)}</span> · 需跟注 ${fmt(g.to_call)}</div>
-            <div class="flex items-center gap-2 text-xs text-slate-400">
-              <span>加註額：</span>
-              <input type="range" min="${g.big_blind}" max="${Math.max(g.big_blind * 2, mySeat.stack)}" step="${g.big_blind}" value="${Math.min(state.raiseAmount, Math.max(g.big_blind * 2, mySeat.stack))}"
-                oninput="state.raiseAmount=Number(this.value); document.getElementById('raiseValLabel').textContent='$'+this.value;" class="w-32 accent-amber-400" />
-              <span id="raiseValLabel" class="font-mono text-gold-400 font-semibold">$${state.raiseAmount}</span>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-2 ml-auto">
-            <button ${canAct ? "" : "disabled"} onclick="sendAction('fold')" class="px-4 py-2.5 rounded-xl bg-rose-600/85 hover:bg-rose-500 disabled:opacity-35 font-bold">棄牌 Fold</button>
-            <button ${canAct ? "" : "disabled"} onclick="sendAction('${g.to_call > 0 ? "call" : "check"}')" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-35 font-bold">${callLabel}</button>
-            <button ${canAct ? "" : "disabled"} onclick="sendAction('raise', state.raiseAmount)" class="px-4 py-2.5 rounded-xl bg-gold-500 text-ink-950 hover:bg-gold-400 disabled:opacity-35 font-bold">加註 Raise</button>
-            <button ${canAct ? "" : "disabled"} onclick="sendAction('allin')" class="px-3.5 py-2.5 rounded-xl bg-purple-600/85 hover:bg-purple-500 disabled:opacity-35 font-bold text-sm">All-in</button>
-          </div>
-        </div>
-
-        <div class="rounded-2xl border border-white/10 bg-ink-800/60 p-4">
-          <div class="text-xs text-emerald-300 font-semibold mb-1.5">本輪即時 Action Log（後端權威紀錄）</div>
-          <div class="flex flex-wrap gap-2">
-            ${currentStreetLog.map(line => `<span class="text-xs font-mono rounded-lg bg-ink-950/70 border border-white/5 px-2.5 py-1 text-slate-300">${esc(line)}</span>`).join("")}
-          </div>
-        </div>
-      `;
+    /* 比對上一個畫面與新狀態，只替「有變化的部分」安排動畫與延遲（秒） */
+    function planAnimations(g, posById, order) {
+      const prev = state.prevView;
+      const plan = { deal: {}, flipBoard: {}, flipSeat: {}, betIn: {}, ghosts: [], potDelay: 0, tail: 0, winDelay: 0 };
+      if (reduceMotion()) return plan;
+      const sameHand = prev && prev.game_id === g.game_id;
+      if (!sameHand) {
+        // 新的一手：依座位順序一張一張發牌，最後亮出自己的底牌
+        order.forEach((id, k) => { plan.deal[id] = [k * 0.09, (order.length + k) * 0.09]; });
+        const dealEnd = order.length * 2 * 0.09 + 0.3;
+        order.forEach((id, k) => { if (posById[id].bet > 0) plan.betIn[id] = dealEnd + k * 0.1; });
+        plan.tail = dealEnd + 0.5;
+        return plan;
+      }
+      let t = 0;
+      const finishedNow = g.status === "finished" && prev.status !== "finished";
+      const streetChanged = prev.street !== g.street || finishedNow;
+      if (streetChanged) {
+        // 上一條街的下注收進底池
+        Object.entries(prev.bets).forEach(([id, amt], k) => {
+          if (amt > 0 && prev.pos[id]) plan.ghosts.push(ghostChip({ x: prev.pos[id].bx, y: prev.pos[id].by }, POT_POS, k * 0.05, "to-pot"));
+        });
+        if (plan.ghosts.length) { plan.potDelay = 0.35; t = 0.5; }
+      }
+      // 新翻開的公牌
+      const shownNow = g.community_cards.filter(Boolean).length;
+      for (let i = prev.board; i < shownNow; i++) { plan.flipBoard[i] = t; t += 0.18; }
+      if (shownNow > prev.board) t += 0.35;
+      // 攤牌時翻開對手底牌
+      order.forEach((id) => { if (posById[id].revealed && !prev.revealed[id] && id !== state.player.player_id) { plan.flipSeat[id] = t; } });
+      if (Object.keys(plan.flipSeat).length) t += 0.6;
+      // 新推出去的籌碼
+      if (!finishedNow) {
+        let k = 0;
+        order.forEach((id) => {
+          const now = posById[id].bet, before = streetChanged ? 0 : (prev.bets[id] || 0);
+          if (now > before) { plan.betIn[id] = t + k * 0.12; k++; }
+        });
+        t += k * 0.12 + 0.3;
+      } else {
+        // 底池派給贏家
+        const winners = order.filter(id => posById[id].winner);
+        winners.forEach((id, k) => plan.ghosts.push(ghostChip(POT_POS, posById[id], t + 0.15 + k * 0.08, "to-winner")));
+        plan.winDelay = t + 0.6;
+        t += 1.1;
+      }
+      plan.tail = t;
+      return plan;
     }
 
-    function seatHtml(seat, posClass, isHero) {
-      const reveal = seat.hole && seat.hole.length > 0;
-      const cards = reveal
-        ? `<div class="flex gap-1 justify-center">${seat.hole.map(c => cardHtml(c, true)).join("")}</div>`
-        : `<div class="flex gap-1 justify-center ${seat.folded ? "opacity-30" : ""}">${backs(2, true)}</div>`;
-      const ring = seat.is_winner
-        ? "ring-2 ring-gold-400"
-        : (seat.is_turn ? "seat-pulse ring-2 ring-gold-400" : "ring-1 ring-white/10");
-      return `<div class="${posClass} w-full max-w-[205px]">
-        <div class="rounded-2xl bg-ink-950/85 border border-white/10 p-3 text-center ${ring}">
-          ${cards}
-          <div class="flex items-center justify-center gap-1.5 mt-1.5">
-            <span class="text-[10px] rounded bg-white/10 px-1.5 py-0.5 text-slate-300 font-mono">${esc(seat.position)}</span>
-            <span class="font-semibold text-sm">${esc(seat.name)}${isHero ? "（你）" : ""}</span>
+    function tweenPot(from, to, delay) {
+      const el = $("potNum");
+      if (!el || from === to || reduceMotion()) return;
+      el.textContent = fmt(from);
+      const startAt = performance.now() + delay * 1000, dur = 450;
+      const step = (now) => {
+        if (!document.contains(el)) return;
+        const k = Math.min(1, Math.max(0, (now - startAt) / dur));
+        el.textContent = fmt(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    function renderGame() {
+      const g = state.game;
+      const view = $("view-game");
+      if (!g || !state.player) {
+        state.prevView = null; state.lastSig = null;
+        view.innerHTML = `<div class="panel empty">
+          <h2>${state.player ? "你還沒有入座" : "請先登入"}</h2>
+          <p>${state.player ? "到大廳挑一張牌桌坐下，牌局就會在這裡進行。" : "登入後才能入座。展示帳號免註冊。"}</p>
+          <button class="btn btn-primary" onclick="${state.player ? "setTab('room')" : "openAuthModal('login')"}">${state.player ? "前往大廳" : "登入"}</button></div>`;
+        return;
+      }
+      // 同一個狀態重複送達（HTTP 回應＋WebSocket 廣播）時不重畫，避免打斷正在播放的動畫
+      const sig = JSON.stringify(g);
+      if (sig === state.lastSig && view.querySelector(".table-area")) return;
+      state.lastSig = sig;
+      const me = g.seats.find(s => s.id === state.player.player_id) || g.seats[0];
+      const meIdx = g.seats.indexOf(me);
+      const others = g.seats.slice(meIdx + 1).concat(g.seats.slice(0, meIdx));
+      const pos = seatPositions(others.length);
+      const canAct = g.is_my_turn && g.status === "playing";
+      const finished = g.status === "finished";
+      const turnSeat = g.seats.find(s => s.is_turn);
+
+      // 每個座位的位置與狀態（動畫比對用）
+      const posById = {};
+      others.forEach((s, i) => { posById[s.id] = { ...pos[i] }; });
+      posById[me.id] = { x: 50, y: 86, bx: 50, by: 67 };
+      g.seats.forEach(s => Object.assign(posById[s.id], { bet: finished ? 0 : (s.street_bet || 0), revealed: !!(s.hole && s.hole.length), winner: !!s.is_winner }));
+      const order = g.seats.slice(meIdx + 1).concat(g.seats.slice(0, meIdx + 1)).map(s => s.id);
+      const plan = planAnimations(g, posById, order);
+      state.animTail = plan.tail;
+
+      const seatsHtml = others.map((s, i) => seatHtml(s, false, `left:${pos[i].x}%;top:${pos[i].y}%`, plan)).join("")
+        + seatHtml(me, true, "left:50%;top:86%", plan);
+      const betHtml = (s) => {
+        const p = posById[s.id];
+        if (!(p.bet > 0)) return "";
+        const d = plan.betIn[s.id];
+        const anim = d !== undefined ? ` bet-in" style="left:${p.bx}%;top:${p.by}%;--sx:${p.x}%;--sy:${p.y}%;--d:${d.toFixed(2)}s` : `" style="left:${p.bx}%;top:${p.by}%`;
+        return `<div class="bet${anim}"><span class="chip-ico" aria-hidden="true"></span><span class="num">${fmt(p.bet)}</span></div>`;
+      };
+      const betsHtml = g.seats.map(betHtml).join("");
+
+      const boardCards = [0, 1, 2, 3, 4].map(i => {
+        const c = g.community_cards[i] || null;
+        const d = plan.flipBoard[i];
+        return d !== undefined && c ? cardHtml(c, false, "flip", d) : cardHtml(c);
+      }).join("");
+      const note = finished ? `${esc(g.winner_names.join("、"))} 以${esc(g.win_hand_name)}贏得底池`
+        : canAct ? "輪到你" : turnSeat ? `等待 ${esc(turnSeat.name)} 行動…` : "";
+
+      const banner = finished
+        ? `<div class="turn-banner done" role="status">這手結束了。按「下一手」繼續。</div>`
+        : canAct ? `<div class="turn-banner mine" role="status">輪到你了${g.to_call > 0 ? `，需要跟注 ${fmt(g.to_call)}` : "，可以過牌"}</div>`
+        : `<div class="turn-banner wait" role="status">等待 ${turnSeat ? esc(turnSeat.name) : "其他玩家"} 行動</div>`;
+
+      const maxRaise = Math.max(g.big_blind, me.stack - g.to_call);
+      const minRaise = Math.min(Math.max(g.min_raise || g.big_blind, g.big_blind), maxRaise);
+      state.raiseAmount = Math.min(Math.max(state.raiseAmount, minRaise), maxRaise);
+      const callLabel = g.to_call > 0 ? `跟注 ${fmt(Math.min(g.to_call, me.stack))}` : "過牌";
+      const presets = [["最小", minRaise], ["半池", Math.round(g.pot / 2)], ["一池", g.pot]]
+        .map(([l, v]) => [l, Math.min(Math.max(Math.round(v / g.big_blind) * g.big_blind, minRaise), maxRaise)]);
+
+      const logOrder = ["preflop", "flop", "turn", "river"];
+      const logItems = [];
+      logOrder.forEach(st => { const rows = g.log[st] || []; if (rows.length) { logItems.push(`<li class="street">${STREET[st]}</li>`); rows.forEach(r => logItems.push(`<li>${esc(r)}</li>`)); } });
+      if (logItems.length) logItems[logItems.length - 1] = logItems[logItems.length - 1].replace("<li>", '<li class="latest">');
+
+      const heroDeal = plan.deal[me.id];
+      const heroCards = (me.hole || []).map((c, j) => heroDeal ? cardHtml(c, false, "deal flip", heroDeal[j], heroDeal[1] + 0.35 + j * 0.12) : cardHtml(c)).join("") || backs(2);
+      const prevPot = state.prevView && state.prevView.game_id === g.game_id ? state.prevView.pot : g.pot;
+
+      view.innerHTML = `
+        <div class="row spread" style="margin-bottom:16px">
+          <div><h1>${esc(g.room_name)}</h1><p class="muted">盲注 ${esc(g.blinds)} · ${STREET[g.street] || esc(g.street)}</p></div>
+          <div class="row">
+            <button class="btn" onclick="setTab('room')">回大廳</button>
+            <button class="btn ${finished ? "btn-primary" : ""}" onclick="startNextHand()" ${finished ? "" : 'title="目前這手會直接結束，重新發牌"'}>${ICON.refresh}下一手</button>
           </div>
-          <div class="text-gold-400 text-sm font-semibold">${fmt(seat.stack)}</div>
-          <div class="text-[11px] mt-0.5 ${seat.folded ? "text-rose-300" : seat.is_winner ? "text-gold-400 font-semibold" : "text-emerald-300"}">${esc(seat.status)}</div>
         </div>
-      </div>`;
+        <div class="game-layout">
+          <div>
+            <div class="table-area" aria-label="牌桌">
+              <div class="felt"><div class="board">
+                <div class="pot"><span class="chip-ico" aria-hidden="true"></span><span class="sr-only">底池</span><span class="num" id="potNum">${fmt(g.pot)}</span></div>
+                <div class="cards" aria-label="公牌">${boardCards}</div>
+                <div class="board-note" aria-live="polite">${note}</div>
+              </div></div>
+              ${betsHtml}${seatsHtml}${plan.ghosts.join("")}
+            </div>
+            <div class="panel" style="margin-top:8px">
+              ${banner}
+              <div class="actionbar">
+                <div>
+                  <div class="muted" style="font-size:14px;margin-bottom:6px">你的手牌（${esc(me.position)}）</div>
+                  <div class="cards">${heroCards}</div>
+                </div>
+                <div class="raise">
+                  <div class="row spread"><span class="muted" style="font-size:14px">桌上籌碼 <b class="num" style="color:var(--brass-hi);font-size:17px">${fmt(me.stack)}</b></span>
+                    <label for="raiseRange" style="font-size:14px">加注 <b class="num" id="raiseValLabel" style="color:var(--brass-hi);font-size:17px">${fmt(state.raiseAmount)}</b></label></div>
+                  <input id="raiseRange" type="range" min="${minRaise}" max="${maxRaise}" step="${g.big_blind}" value="${state.raiseAmount}" ${canAct ? "" : "disabled"}
+                    oninput="setRaise(Number(this.value))" aria-valuetext="加注 ${state.raiseAmount} 元" />
+                  <div class="presets">${presets.map(([l, v]) => `<button class="btn btn-sm" onclick="setRaise(${v})" ${canAct ? "" : "disabled"}>${l}</button>`).join("")}</div>
+                </div>
+                <div class="acts">
+                  <button class="btn btn-danger" onclick="sendAction('fold')" ${canAct ? "" : "disabled"}>棄牌 <kbd>F</kbd></button>
+                  <button class="btn" onclick="sendAction('${g.to_call > 0 ? "call" : "check"}')" ${canAct ? "" : "disabled"}>${callLabel} <kbd>C</kbd></button>
+                  <button class="btn btn-primary" onclick="sendAction('raise', state.raiseAmount)" ${canAct ? "" : "disabled"} id="raiseBtn">加注到 ${fmt(g.current_bet + state.raiseAmount)} <kbd>R</kbd></button>
+                  <button class="btn" onclick="confirmAllin()" ${canAct ? "" : "disabled"}>全押 ${fmt(me.stack)} <kbd>A</kbd></button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside class="side">
+            <div class="panel">
+              <div class="panel-title"><h3>本手紀錄</h3><span class="faint" style="font-size:13px">${esc(g.game_id)}</span></div>
+              <ol class="log" id="actionLog">${logItems.join("") || '<li class="faint">還沒有人行動</li>'}</ol>
+            </div>
+            <div class="panel">
+              <div class="panel-title"><h3>洗牌公平性</h3></div>
+              <p class="muted" style="font-size:14px">開局前已公布洗牌的雜湊值，這手結束後就能驗算，確認牌序沒被動過。</p>
+              <p class="hash" style="margin:10px 0 12px">${esc(g.rng_commit_hash)}</p>
+              <button class="btn btn-sm btn-block" onclick="openRngModal()">${ICON.shield}${finished ? "驗證這手的洗牌" : "查看驗證方式"}</button>
+            </div>
+          </aside>
+        </div>`;
+      const log = $("actionLog"); if (log) log.scrollTop = log.scrollHeight;
+      tweenPot(prevPot, g.pot, plan.potDelay);
+      // 動畫播完就移除飛行中的籌碼，避免殘留
+      if (plan.ghosts.length) setTimeout(() => view.querySelectorAll(".ghost").forEach(el => el.remove()), (plan.tail + 1) * 1000);
+      state.prevView = {
+        game_id: g.game_id, street: g.street, status: g.status, pot: g.pot, board: g.community_cards.filter(Boolean).length,
+        bets: Object.fromEntries(Object.entries(posById).map(([id, p]) => [id, p.bet])),
+        revealed: Object.fromEntries(Object.entries(posById).map(([id, p]) => [id, p.revealed])),
+        pos: posById
+      };
+    }
+
+    function setRaise(v) {
+      state.raiseAmount = v;
+      const g = state.game;
+      $("raiseValLabel").textContent = fmt(v);
+      $("raiseRange").value = v;
+      $("raiseRange").setAttribute("aria-valuetext", `加注 ${v} 元`);
+      $("raiseBtn").innerHTML = `加注到 ${fmt(g.current_bet + v)} <kbd>R</kbd>`;
+    }
+
+    function seatHtml(seat, isHero, style, plan = {}) {
+      const finished = state.game.status === "finished";
+      const reveal = seat.hole && seat.hole.length > 0;
+      const cls = ["seat", isHero ? "hero" : "", seat.is_winner ? "winner" : "", seat.is_turn && !finished ? "turn" : "", seat.folded ? "folded" : ""].join(" ");
+      const status = seat.is_winner ? `贏家${seat.hand_name ? " · " + seat.hand_name : ""}` : seat.folded ? "已棄牌" : seat.is_turn && !finished ? "行動中" : seat.status;
+      const deal = plan.deal && plan.deal[seat.id];
+      const flipD = plan.flipSeat && plan.flipSeat[seat.id];
+      let cards = "";
+      if (!isHero) {
+        const inner = reveal
+          ? seat.hole.map((c, j) => flipD !== undefined ? cardHtml(c, true, "flip", flipD + j * 0.12) : cardHtml(c, true)).join("")
+          : [0, 1].map(j => deal ? `<div class="card back sm deal" aria-hidden="true" style="--d:${deal[j].toFixed(2)}s"></div>` : `<div class="card back sm" aria-hidden="true"></div>`).join("");
+        cards = `<div class="cards">${inner}</div>`;
+      }
+      const winStyle = seat.is_winner && plan.winDelay ? ` win-in" style="--wd:${plan.winDelay.toFixed(2)}s` : "";
+      return `<div class="${cls}" style="${style}">
+        ${cards}
+        <div class="seat-plate${winStyle}">
+          <div class="seat-name"><span class="seat-pos">${esc(seat.position)}</span>${esc(seat.name)}${isHero ? "（你）" : ""}</div>
+          <div class="seat-stack num">${fmt(seat.stack)}</div>
+          <div class="seat-status">${esc(status)}</div>
+        </div></div>`;
+    }
+
+    function confirmAllin() {
+      const g = state.game; const me = g.seats.find(s => s.id === state.player.player_id);
+      confirmModal({ title: `全押 ${fmt(me.stack)}？`, body: "你會把桌上所有籌碼推進底池，這個動作送出後無法收回。", confirmLabel: "確定全押", danger: true, onConfirm: () => sendAction("allin") });
     }
 
     async function sendAction(action, amount = null) {
       if (!state.currentRoomId) return;
       try {
-        const res = await api(`/api/rooms/${state.currentRoomId}/action`, {
-          method: "POST",
-          body: JSON.stringify({ action, amount })
-        });
+        const res = await api(`/api/rooms/${state.currentRoomId}/action`, { method: "POST", body: JSON.stringify({ action, amount }) });
         const prevFinished = state.game && state.game.status === "finished";
         state.game = res.game;
         if (res.player) state.player = res.player;
-        renderTabs();
-        renderGame();
-        if (!prevFinished && res.game.status === "finished") {
-          showShowdownModal(res.game);
-        }
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+        renderTabs(); renderGame();
+        if (!prevFinished && res.game.status === "finished") { const fg = res.game; setTimeout(() => { if (state.game && state.game.game_id === fg.game_id && state.tab === "game") showShowdownModal(fg); }, state.tab === "game" ? (state.animTail || 0) * 1000 + 400 : 0); }
+      } catch (e) { showBanner(e.message, true); }
     }
 
     async function startNextHand() {
@@ -741,450 +1083,344 @@
         const res = await api(`/api/rooms/${state.currentRoomId}/start`, { method: "POST" });
         state.game = res.game;
         state.raiseAmount = Math.max(res.game.min_raise, res.game.big_blind * 2);
-        renderGame();
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+        renderTabs(); renderGame();
+      } catch (e) { showBanner(e.message, true); }
     }
 
     function showShowdownModal(g) {
+      const me = g.seats.find(s => s.id === state.player.player_id);
       const won = g.winner_names.includes(state.player.username);
-      openModal(`
-        <div class="${won ? "text-emerald-300" : "text-amber-300"} text-sm font-semibold mb-1">攤牌結算（已寫入 SQLite 資料庫）</div>
-        <h3 class="text-2xl font-bold mb-2">${won ? "恭喜獲勝！" : `${esc(g.winner_names.join("、"))} 獲勝`}</h3>
-        <p class="text-slate-300 mb-1">獲勝牌型：<span class="font-semibold text-white">${esc(g.win_hand_name)}</span></p>
-        <p class="text-gold-400 font-semibold mb-4">總底池 ${fmt(g.pot)} · 手牌編號 ${esc(g.history_id || "-")}</p>
-        <div class="rounded-xl bg-ink-900/80 border border-white/10 p-3 text-[11px] font-mono text-slate-300 space-y-1 mb-4 break-all">
-          <div class="text-sky-300">SHA-256 Commit: ${esc(g.rng_commit_hash)}</div>
-          ${g.rng_seed ? `<div class="text-emerald-300">Revealed Seed: ${esc(g.rng_seed)}</div>` : ""}
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <button onclick="closeModal(); startNextHand();" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 font-semibold">再打一手</button>
-          <button onclick="closeModal(); openRngModal();" class="px-4 py-2 rounded-xl bg-sky-600/80 hover:bg-sky-500 font-semibold">驗證 RNG 公平性</button>
-          <button onclick="closeModal(); setTab('history');" class="px-4 py-2 rounded-xl bg-ink-700 border border-white/15">歷史回放</button>
-          <button onclick="closeModal(); setTab('analyzer');" class="px-4 py-2 rounded-xl bg-felt-500 text-ink-950 font-bold">查看策略分析 ➔</button>
-        </div>
-      `);
+      const amount = me && me.win_amount ? me.win_amount : g.pot;
+      openModal(`${modalHead(won ? "你贏了這手" : `${esc(g.winner_names.join("、"))} 贏了這手`)}
+        ${won ? `<div class="num result-amount">+${fmt(amount)}</div>` : `<p class="muted">底池 <span class="num" style="color:var(--brass-hi)">${fmt(g.pot)}</span></p>`}
+        <p>${won ? "牌型" : "對方牌型"}：<b>${esc(g.win_hand_name)}</b></p>
+        <p class="faint" style="font-size:14px;margin-top:6px">這手已存進你的牌局紀錄（${esc(g.history_id || "—")}）。</p>
+        <div class="dialog-actions">
+          <button class="btn" onclick="closeModal(); setTab('history');">看回放</button>
+          <button class="btn" onclick="closeModal(); openRngModal();">驗證洗牌</button>
+          <button class="btn btn-primary" onclick="closeModal(); startNextHand();" data-autofocus>下一手</button>
+        </div>`);
     }
 
     async function openRngModal(customSeed = null, customHash = null) {
       const seed = customSeed || (state.game && state.game.rng_seed);
       const hash = customHash || (state.game && state.game.rng_commit_hash);
-      let verifyHtml = `<div class="text-amber-300 text-sm">本手尚未攤牌，Seed 將於結束後公開以防止看牌作弊。</div>`;
+      const how = `<ol class="muted" style="margin:0;padding-left:20px;font-size:15px;display:grid;gap:6px">
+          <li>開局前，伺服器產生隨機種子，只公布它的 SHA-256 雜湊值。</li>
+          <li>種子決定整副牌的順序，牌局中沒有人看得到種子。</li>
+          <li>這手結束後公開種子；重算出的雜湊和開局公布的一樣，就代表牌序沒被改過。</li></ol>`;
+      let body = `<div class="verify" style="background:var(--room);border:1px solid var(--line)">${ICON.shield}<div><b>這手還在進行</b><p class="muted" style="font-size:15px">種子會在這手結束後公開，避免有人提前算出別人的牌。</p></div></div>`;
       if (seed && hash) {
         try {
-          const res = await api("/api/history/verify-rng", {
-            method: "POST",
-            body: JSON.stringify({ seed, commit_hash: hash })
-          });
-          verifyHtml = `
-            <div class="rounded-xl p-3 border ${res.valid ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200" : "bg-rose-500/15 border-rose-400/40 text-rose-200"} text-sm font-semibold">
-              ${res.valid ? "✅ " : "❌ "}${esc(res.message)}
-            </div>
-            <div class="text-[11px] font-mono break-all text-slate-300 space-y-2 mt-3">
-              <div><span class="text-slate-500">Seed:</span><br/>${esc(seed)}</div>
-              <div><span class="text-slate-500">開局 Commit SHA-256:</span><br/>${esc(hash)}</div>
-              <div><span class="text-slate-500">後端重算 SHA-256:</span><br/>${esc(res.recomputed_hash)}</div>
-            </div>
-          `;
-        } catch (e) {
-          verifyHtml = `<div class="text-rose-300 text-sm">${esc(e.message)}</div>`;
-        }
+          const res = await api("/api/history/verify-rng", { method: "POST", body: JSON.stringify({ seed, commit_hash: hash }) });
+          body = `<div class="verify ${res.valid ? "ok" : "bad"}">${res.valid ? ICON.check : ICON.cross}
+              <div><b>${res.valid ? "驗證通過：牌序沒有被改過" : "驗證失敗：雜湊值不相符"}</b>
+              <p class="muted" style="font-size:15px">${res.valid ? "公開的種子重算後，和開局公布的雜湊值完全相同。" : "公開的種子和開局公布的雜湊值對不上，這手的洗牌可能被動過。"}</p></div></div>
+            <details style="margin-top:14px"><summary>查看雜湊值</summary>
+              <div style="display:grid;gap:10px;margin-top:8px">
+                <div><div class="faint" style="font-size:13px">公開的種子</div><div class="hash">${esc(seed)}</div></div>
+                <div><div class="faint" style="font-size:13px">開局公布的雜湊</div><div class="hash">${esc(hash)}</div></div>
+                <div><div class="faint" style="font-size:13px">重新計算的雜湊</div><div class="hash">${esc(res.recomputed_hash)}</div></div>
+              </div></details>`;
+        } catch (e) { body = `<p class="loss">${esc(e.message)}</p>`; }
       }
-      openModal(`
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-lg font-bold">SHA-256 Commit-Reveal 公平性驗證</h3>
-          <button onclick="closeModal()" class="text-slate-400 hover:text-white">✕</button>
-        </div>
-        ${verifyHtml}
-        <button onclick="closeModal()" class="mt-4 w-full py-2 rounded-xl bg-white/10 hover:bg-white/15">關閉</button>
-      `);
+      openModal(`${modalHead("洗牌公平性驗證")}${body}
+        <div class="divider">運作方式</div>${how}
+        <div class="dialog-actions"><button class="btn" onclick="closeModal()" data-autofocus>完成</button></div>`);
     }
 
-    /* ========== UC2 歷史牌局回放 ========== */
+    /* ---------- 牌局回放（UC2）---------- */
     async function loadHistory() {
+      const view = $("view-history");
       if (!state.player) {
-        document.getElementById("view-history").innerHTML = `<div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center text-slate-300">請先登入以查詢你的 SQLite 歷史牌局紀錄。</div>`;
+        view.innerHTML = `<div class="panel empty"><h2>請先登入</h2><p>登入後就能看你打過的每一手牌。</p><button class="btn btn-primary" onclick="openAuthModal('login')">登入</button></div>`;
         return;
       }
+      if (!state.hands.length) view.innerHTML = loadingHtml("正在載入牌局紀錄…");
       try {
         const res = await api("/api/history");
         state.hands = res.hands || [];
         if (state.hands.length && !state.hands.find(h => h.history_id === state.selectedHandId)) {
-          state.selectedHandId = state.hands[0].history_id;
-          state.replayStep = -1;
+          state.selectedHandId = state.hands[0].history_id; state.replayStep = -1;
         }
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+      } catch (e) { showBanner(e.message, true); }
       renderHistory();
     }
-
-    function stopReplayTimer() {
-      if (state.replayTimer) { clearInterval(state.replayTimer); state.replayTimer = null; }
-    }
-
+    function stopReplayTimer() { if (state.replayTimer) { clearInterval(state.replayTimer); state.replayTimer = null; } }
+    const selectedHand = () => state.hands.find(x => x.history_id === state.selectedHandId);
     function toggleReplayPlay() {
-      const h = state.hands.find(x => x.history_id === state.selectedHandId);
+      const h = selectedHand();
       if (!h || !h.events || !h.events.length) return;
-      if (state.replayTimer) {
-        stopReplayTimer();
-        renderHistory();
-        return;
-      }
-      if (state.replayStep >= h.events.length - 1 || state.replayStep < 0) state.replayStep = -1;
+      if (state.replayTimer) { stopReplayTimer(); renderHistory(); return; }
+      if (state.replayStep >= h.events.length - 1 || state.replayStep < 0) state.replayStep = 0;
       state.replayTimer = setInterval(() => {
-        if (state.replayStep < h.events.length - 1) {
-          state.replayStep++;
-          renderHistory();
-        } else {
-          stopReplayTimer();
-          renderHistory();
-        }
+        if (state.replayStep < h.events.length - 1) state.replayStep++; else stopReplayTimer();
+        renderHistory();
       }, 950);
       renderHistory();
     }
-
     function stepReplay(delta) {
       stopReplayTimer();
-      const h = state.hands.find(x => x.history_id === state.selectedHandId);
-      if (!h || !h.events) return;
+      const h = selectedHand(); if (!h || !h.events) return;
+      const cur = state.replayStep < 0 ? h.events.length - 1 : state.replayStep;
       if (delta === "reset") state.replayStep = 0;
-      else state.replayStep = Math.max(0, Math.min(h.events.length - 1, (state.replayStep < 0 ? 0 : state.replayStep + delta)));
+      else if (typeof delta === "object") state.replayStep = delta.to;
+      else state.replayStep = Math.max(0, Math.min(h.events.length - 1, cur + delta));
       renderHistory();
     }
-
-    function selectHand(id) {
-      stopReplayTimer();
-      state.selectedHandId = id;
-      state.replayStep = -1;
-      renderHistory();
-    }
+    function selectHand(id) { stopReplayTimer(); state.selectedHandId = id; state.replayStep = -1; renderHistory(); }
 
     function renderHistory() {
+      const view = $("view-history");
       if (!state.hands.length) {
-        document.getElementById("view-history").innerHTML = `<div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center">
-          <p class="text-slate-300 mb-4">目前還沒有任何歷史牌局紀錄。</p>
-          <button onclick="setTab('room')" class="px-4 py-2 rounded-xl bg-felt-500 text-ink-950 font-bold">去打第一手牌</button>
-        </div>`;
+        view.innerHTML = `<div class="panel empty"><h2>還沒有牌局紀錄</h2><p>打完一手牌，它就會出現在這裡，可以一步一步重播。</p><button class="btn btn-primary" onclick="setTab('room')">去打第一手</button></div>`;
         return;
       }
-      const selected = state.hands.find(h => h.history_id === state.selectedHandId) || state.hands[0];
-      const events = selected.events || [];
+      const sel = selectedHand() || state.hands[0];
+      const events = sel.events || [];
       const curIdx = state.replayStep >= 0 ? Math.min(state.replayStep, Math.max(0, events.length - 1)) : events.length - 1;
-      const curEvt = events[curIdx] || null;
-      const boardShowCount = curEvt ? curEvt.board_count : 5;
-      const curPot = curEvt ? curEvt.pot : selected.pot;
+      const cur = events[curIdx] || null;
+      const shown = cur ? cur.board_count : 5;
+      const pot = cur ? cur.pot : sel.pot;
+      const curStreet = cur && cur.street;
+      const streets = ["preflop", "flop", "turn", "river"].map(st => {
+        const rows = sel.actions_log[st] || [];
+        return `<section><h4>${STREET[st]}</h4><ul>${rows.length ? rows.map(r => `<li ${cur && r === cur.text && st === curStreet ? 'class="now"' : ""}>${esc(r)}</li>`).join("") : '<li class="faint">沒有動作</li>'}</ul></section>`;
+      }).join("");
 
-      const streets = [
-        ["翻牌前 Preflop", selected.actions_log.preflop || ["—"]],
-        ["翻牌 Flop", selected.actions_log.flop || ["—"]],
-        ["轉牌 Turn", selected.actions_log.turn || ["—"]],
-        ["河牌 River", selected.actions_log.river || ["—"]]
-      ];
-
-      document.getElementById("view-history").innerHTML = `
-        <div class="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 class="text-xl font-bold">歷史牌局回放（Hand Replay）</h2>
-            <p class="text-sm text-slate-400">資料來自後端 SQLite <code>hand_histories</code>，支援逐動動態回放與 SHA-256 驗證</p>
-          </div>
-          <div class="text-xs text-slate-400">共 ${state.hands.length} 筆紀錄</div>
+      view.innerHTML = `
+        <div class="row spread" style="margin-bottom:16px">
+          <div><h1>牌局回放</h1><p class="muted">選一手牌，逐步重播每個決定。鍵盤可用 ← → 切換步驟、空白鍵播放。</p></div>
+          <span class="muted">共 ${state.hands.length} 手</span>
         </div>
-        <div class="grid lg:grid-cols-5 gap-4">
-          <div class="lg:col-span-2 space-y-2 max-h-[680px] overflow-y-auto pr-1">
-            ${state.hands.map((h) => {
-              const on = h.history_id === selected.history_id;
-              const plus = h.net_result >= 0;
-              return `<button onclick="selectHand('${h.history_id}')" class="w-full text-left rounded-xl border p-3.5 transition ${
-                on ? "border-gold-500/50 bg-gold-500/10" : "border-white/10 bg-ink-800 hover:border-white/20"
-              }">
-                <div class="flex justify-between text-xs text-slate-400"><span>${esc(h.history_id)} · ${esc(h.position)}</span><span>${esc(h.room_name)} ${esc(h.blinds)}</span></div>
-                <div class="flex items-center justify-between mt-2">
-                  <div class="flex gap-1">${h.hole_cards.map(c => cardHtml(c, true)).join("")}</div>
-                  <div class="text-right">
-                    <div class="text-lg font-bold ${plus ? "text-emerald-300" : "text-rose-300"}">${plus ? "+" : ""}${h.net_result}</div>
-                    <div class="text-[10px] text-slate-400">${esc(h.win_hand_name)}</div>
-                  </div>
-                </div>
-              </button>`;
-            }).join("")}
+        <div class="history-layout">
+          <div class="hand-list" role="list" aria-label="牌局列表">
+            ${state.hands.map(h => `<button role="listitem" class="hand-item" onclick="selectHand('${esc(h.history_id)}')" ${h.history_id === sel.history_id ? 'aria-current="true"' : ""}>
+                <div class="cards">${h.hole_cards.map(c => cardHtml(c, true)).join("")}</div>
+                <div><div style="font-weight:700">${esc(h.room_name)}</div><div class="meta">${esc(h.position)} · ${esc(h.win_hand_name)}</div></div>
+                <div class="res num ${h.net_result > 0 ? "win" : h.net_result < 0 ? "loss" : "muted"}">${signed(h.net_result)}</div>
+              </button>`).join("")}
           </div>
-          <div class="lg:col-span-3 space-y-4">
-            <div class="rounded-2xl border border-white/10 bg-ink-800 p-5">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <div>
-                  <div class="text-xs text-gold-400">${esc(selected.history_id)} · 勝者 ${esc(selected.winner_name)}</div>
-                  <div class="text-lg font-bold">動態回放播放器</div>
-                </div>
-                <button onclick="openRngModal('${esc(selected.rng_seed)}','${esc(selected.rng_commit_hash)}')" class="text-xs rounded-full bg-sky-500/15 border border-sky-400/30 px-3 py-1 text-sky-300 hover:bg-sky-500/25">🔒 驗證 SHA-256</button>
-              </div>
-              <div class="rounded-2xl felt-bg p-4 flex flex-col items-center gap-3 mb-4">
-                <div class="px-4 py-1 rounded-full bg-black/45 border border-gold-500/40 text-gold-400 text-sm font-bold">Pot ${fmt(curPot)}</div>
-                <div class="flex flex-wrap justify-center gap-1.5">
-                  ${[0,1,2,3,4].map(i => cardHtml(i < boardShowCount ? selected.community_cards[i] : null, true)).join("")}
-                </div>
-                <div class="text-xs bg-black/50 px-3 py-1.5 rounded-lg font-mono text-emerald-200">
-                  ${curEvt ? `[${curIdx + 1}/${events.length}] ${esc(curEvt.text)}` : "無動作事件"}
-                </div>
-              </div>
-              <div class="flex flex-wrap justify-center gap-2 mb-5">
-                <button onclick="stepReplay('reset')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">⏮ 重頭</button>
-                <button onclick="stepReplay(-1)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">◀ 上一步</button>
-                <button onclick="toggleReplayPlay()" class="px-4 py-1.5 rounded-lg bg-felt-500 hover:bg-felt-400 text-ink-950 font-bold text-xs">${state.replayTimer ? "⏸ 暫停" : "▶ 自動播放"}</button>
-                <button onclick="stepReplay(1)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs">下一步 ▶</button>
-              </div>
-              <div class="space-y-2.5">
-                ${streets.map(([title, rows]) => `
-                  <div class="rounded-xl bg-ink-900/70 border border-white/5 p-3">
-                    <div class="text-xs font-semibold text-emerald-300 mb-1.5">${title}</div>
-                    <ul class="text-sm text-slate-300 space-y-1">${rows.map(r => `<li class="font-mono text-[12px]">▸ ${esc(r)}</li>`).join("")}</ul>
-                  </div>
-                `).join("")}
-              </div>
+          <div class="panel">
+            <div class="panel-title">
+              <div><h2>${esc(sel.room_name)} · 盲注 ${esc(sel.blinds)}</h2><p class="muted" style="font-size:14px">贏家：${esc(sel.winner_name)} · 你的結果 <span class="${sel.net_result >= 0 ? "win" : "loss"}">${signed(sel.net_result)}</span></p></div>
+              <button class="btn btn-sm" onclick="openRngModal('${esc(sel.rng_seed)}','${esc(sel.rng_commit_hash)}')">${ICON.shield}驗證洗牌</button>
             </div>
+            <div class="replay-felt">
+              <div class="pot"><span class="chip-ico" aria-hidden="true"></span><span class="sr-only">底池</span><span class="num">${fmt(pot)}</span></div>
+              <div class="cards">${[0, 1, 2, 3, 4].map(i => cardHtml(i < shown ? sel.community_cards[i] : null)).join("")}</div>
+              <div class="step-text" aria-live="polite">${cur ? esc(cur.text) : "這手沒有動作紀錄"}</div>
+            </div>
+            <div style="margin:16px 0 8px">
+              <label for="scrub" class="muted" style="font-size:14px">第 ${curIdx + 1} 步，共 ${events.length} 步</label>
+              <input id="scrub" class="scrub" type="range" min="0" max="${Math.max(0, events.length - 1)}" value="${curIdx}" oninput="stepReplay({to:Number(this.value)})" />
+            </div>
+            <div class="row" style="justify-content:center;margin-bottom:20px">
+              <button class="btn btn-sm" onclick="stepReplay('reset')">${ICON.first}重頭</button>
+              <button class="btn btn-sm" onclick="stepReplay(-1)">${ICON.prev}上一步</button>
+              <button class="btn btn-sm btn-primary" onclick="toggleReplayPlay()" style="min-width:120px">${state.replayTimer ? ICON.pause + "暫停" : ICON.play + "自動播放"}</button>
+              <button class="btn btn-sm" onclick="stepReplay(1)">下一步${ICON.next}</button>
+            </div>
+            <div class="streets">${streets}</div>
           </div>
-        </div>
-      `;
+        </div>`;
     }
 
-    /* ========== UC3 策略分析報告 ========== */
+    /* ---------- 打法分析（UC3）---------- */
     async function loadAnalyzer() {
+      const view = $("view-analyzer");
       if (!state.player) {
-        document.getElementById("view-analyzer").innerHTML = `<div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center text-slate-300">請先登入以檢視個人策略分析報告。</div>`;
+        view.innerHTML = `<div class="panel empty"><h2>請先登入</h2><p>登入後，系統會根據你打過的牌，算出你的打法風格和可以改進的地方。</p><button class="btn btn-primary" onclick="openAuthModal('login')">登入</button></div>`;
         return;
       }
-      try {
-        state.analyzer = await api("/api/analyzer/me");
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+      if (!state.analyzer) view.innerHTML = loadingHtml("正在分析你的牌局…");
+      try { state.analyzer = await api("/api/analyzer/me"); } catch (e) { showBanner(e.message, true); }
       renderAnalyzer();
       requestAnimationFrame(drawCharts);
     }
-
     async function seedDemoHands() {
       try {
         const res = await api("/api/analyzer/seed-demo", { method: "POST" });
         state.analyzer = res.report;
-        showBanner(`已為你的帳號補入 ${res.added} 局範例手牌並重新計算報告！`);
-        renderAnalyzer();
-        requestAnimationFrame(drawCharts);
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+        showBanner(`已加入 ${res.added} 手範例牌局並重新分析`);
+        renderAnalyzer(); requestAnimationFrame(drawCharts);
+      } catch (e) { showBanner(e.message, true); }
     }
 
     function renderAnalyzer() {
-      const a = state.analyzer;
-      if (!a) return;
+      const a = state.analyzer; if (!a) return;
       const pct = Math.min(100, Math.round((a.total_hands / a.threshold) * 100));
       const ready = a.analysis_ready;
-
-      let body = "";
+      const gate = `<div class="panel gate">
+          <div style="flex:1;min-width:240px">
+            <h3>${ready ? `根據你最近 ${a.total_hands} 手牌分析` : `再打 ${a.threshold - a.total_hands} 手，就能看完整分析`}</h3>
+            <p class="muted" style="font-size:14px">${ready ? "每打完一手都會即時重算。" : `完整分析需要至少 ${a.threshold} 手，樣本太少的數字容易誤導。目前 ${a.total_hands} 手。`}</p>
+          </div>
+          ${ready ? "" : `<div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${a.threshold}" aria-valuenow="${a.total_hands}" aria-label="分析進度"><span style="width:${pct}%"></span></div>
+          <button class="btn" onclick="seedDemoHands()">加入 50 手範例牌局（展示用）</button>`}
+        </div>`;
       if (a.total_hands === 0 || !a.metrics) {
-        body = `<div class="rounded-2xl border border-white/10 bg-ink-800 p-10 text-center space-y-3">
-          <p class="text-slate-300">目前尚無手牌數據可供分析（需累積滿 ${a.threshold} 局）。</p>
-          <div class="flex justify-center gap-2">
-            <button onclick="setTab('room')" class="px-4 py-2 rounded-xl bg-white/10">去對戰累積</button>
-            <button onclick="seedDemoHands()" class="px-4 py-2 rounded-xl bg-felt-500 text-ink-950 font-bold">一鍵補入 50 局範例手牌（Demo）</button>
+        $("view-analyzer").innerHTML = `<h1 style="margin-bottom:16px">打法分析</h1>${gate}
+          <div class="panel empty" style="margin-top:16px"><p>還沒有任何牌局可以分析。去打幾手，或先加入範例牌局看看報告長什麼樣子。</p>
+          <button class="btn btn-primary" onclick="setTab('room')">去打牌</button></div>`;
+        return;
+      }
+      const m = a.metrics;
+      const loose = m.vpip > 26;
+      const metrics = [
+        { lbl: "勝率", val: `${m.win_rate}%`, exp: "有贏錢的手數比例", note: `每 100 個大盲平均 <b class="${m.bb_per_100 >= 0 ? "win" : "loss"}">${m.bb_per_100 >= 0 ? "+" : ""}${m.bb_per_100} BB</b>` },
+        { lbl: "VPIP 入池率", val: `${m.vpip}%`, exp: "主動把錢放進底池的比例", note: loose ? `<span class="loss">偏鬆</span>，穩健型玩家約 22–24%` : `<span class="win">在穩健範圍內</span>` },
+        { lbl: "PFR 翻前加注率", val: `${m.pfr}%`, exp: "翻牌前主動加注的比例", note: `加注 ÷ 入池 = ${m.pfr_vpip_ratio}，越接近 1 越積極` },
+        { lbl: "累計盈虧", val: signed(m.total_net), cls: m.total_net >= 0 ? "win" : "loss", exp: "這段期間的淨輸贏", note: `持續下注 ${m.cbet}% · 偷盲 ${m.steal}%` }
+      ];
+      const sevLabel = { high: "優先改", medium: "注意", low: "小提醒" };
+      $("view-analyzer").innerHTML = `
+        <h1 style="margin-bottom:16px">打法分析</h1>
+        <div class="stack">
+          ${gate}
+          <div class="grid metrics">${metrics.map(x => `<div class="panel metric"><div class="lbl">${x.lbl}</div><div class="exp">${x.exp}</div>
+            <div class="val num ${x.cls || ""}">${x.val}</div><div class="note">${x.note}</div></div>`).join("")}</div>
+          <div class="panel">
+            <div class="panel-title"><h2>可以改進的地方</h2><span class="muted" style="font-size:14px">${a.leaks.length} 項</span></div>
+            ${a.leaks.length ? a.leaks.map(lk => `<div class="leak"><span class="sev ${esc(lk.severity)}">${sevLabel[lk.severity] || "提醒"}</span>
+              <div><h3>${esc(lk.title.replace(/^Leak\s*#\d+\s*[·・]\s*/, ""))}</h3><p class="muted" style="margin-top:4px">${esc(lk.detail)}</p><p class="advice">${esc(lk.advice)}</p></div></div>`).join("")
+              : '<p class="muted">目前沒有明顯的漏洞，繼續保持。</p>'}
+          </div>
+          <div class="grid charts">
+            <div class="panel"><div class="panel-title"><h2>打法風格</h2><span class="muted" style="font-size:14px">和穩健型玩家比較</span></div>
+              <div class="chart-box"><canvas id="radarChart" role="img" aria-label="五項打法指標雷達圖：${a.radar ? a.radar.labels.map((l, i) => `${l} ${a.radar.player[i]}`).join("、") : ""}"></canvas></div></div>
+            <div class="panel"><div class="panel-title"><h2>籌碼走勢</h2><span class="muted" style="font-size:14px">最近 ${a.trend.length} 手累計</span></div>
+              <div class="chart-box"><canvas id="lineChart" role="img" aria-label="累計盈虧走勢，目前 ${signed(m.total_net)}"></canvas></div></div>
           </div>
         </div>`;
-      } else {
-        const m = a.metrics;
-        body = `
-          <div class="grid md:grid-cols-4 gap-4">
-            ${metric("整體勝率", `${m.win_rate}%`, `${m.bb_per_100 >= 0 ? "+" : ""}${m.bb_per_100} BB/100`, "text-emerald-300")}
-            ${metric("VPIP 主動入池率", `${m.vpip}%`, m.vpip > 26 ? "偏鬆（TAG 基準約 22–24%）" : "符合緊兇範圍", "text-gold-400")}
-            ${metric("PFR 翻牌前加註率", `${m.pfr}%`, `PFR/VPIP = ${m.pfr_vpip_ratio}`, "text-sky-300")}
-            ${metric("累計淨盈虧", `${m.total_net >= 0 ? "+" : ""}${fmt(m.total_net)}`, `C-Bet ${m.cbet}% · Steal ${m.steal}%`, m.total_net >= 0 ? "text-emerald-300" : "text-rose-300")}
-          </div>
-          <div class="grid lg:grid-cols-2 gap-4">
-            <div class="rounded-2xl border border-white/10 bg-ink-800 p-4">
-              <h3 class="font-semibold mb-1">玩家風格雷達圖（真實後端運算）</h3>
-              <p class="text-xs text-slate-400 mb-3">入池率 · 翻牌前激進度 · 持續下注 · 攤牌勝率 · 偷盲率</p>
-              <div class="h-[310px]"><canvas id="radarChart"></canvas></div>
-            </div>
-            <div class="rounded-2xl border border-white/10 bg-ink-800 p-4">
-              <h3 class="font-semibold mb-1">近 ${a.trend.length} 局累積盈虧趨勢</h3>
-              <p class="text-xs text-slate-400 mb-3">直接由 SQLite hand_histories 即時加總產生</p>
-              <div class="h-[310px]"><canvas id="lineChart"></canvas></div>
-            </div>
-          </div>
-          <div class="rounded-2xl border border-white/10 bg-ink-800 p-5">
-            <h3 class="font-semibold mb-3">系統漏洞診斷（Leaks）與策略建議</h3>
-            <div class="space-y-3">
-              ${a.leaks.map(lk => {
-                const cls = lk.severity === "high" ? "bg-rose-500/10 border-rose-400/25 text-rose-300"
-                  : lk.severity === "medium" ? "bg-amber-500/10 border-amber-400/25 text-amber-300"
-                  : "bg-emerald-500/10 border-emerald-400/25 text-emerald-300";
-                return `<div class="rounded-xl border p-4 ${cls}">
-                  <div class="text-sm font-semibold">${esc(lk.title)}</div>
-                  <p class="text-slate-200 text-sm mt-1">${esc(lk.detail)}</p>
-                  <p class="text-emerald-300 text-sm mt-2">${esc(lk.advice)}</p>
-                </div>`;
-              }).join("")}
-            </div>
-          </div>
-        `;
-      }
-
-      document.getElementById("view-analyzer").innerHTML = `
-        <div class="rounded-2xl border ${ready ? "border-emerald-400/30 bg-emerald-500/10" : "border-amber-400/30 bg-amber-500/10"} px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex-1 min-w-[240px]">
-            <div class="text-xs tracking-widest ${ready ? "text-emerald-300" : "text-amber-300"}">ANALYSIS GATE · REAL-TIME DB</div>
-            <div class="font-semibold">已累積 ${a.total_hands} 局歷史手牌（門檻 ${a.threshold} 局 · ${pct}%）</div>
-            ${!ready ? `<div class="w-full max-w-sm h-1.5 bg-black/30 rounded-full mt-2 overflow-hidden"><div class="h-full bg-amber-400" style="width:${pct}%"></div></div>` : ""}
-          </div>
-          <div class="flex items-center gap-2">
-            ${!ready ? `<button onclick="seedDemoHands()" class="text-xs rounded-full bg-amber-400 text-ink-950 font-bold px-3 py-1.5">＋ 補入 50 局範例（Demo）</button>` : ""}
-            <span class="text-xs rounded-full ${ready ? "bg-emerald-500 text-ink-950" : "bg-amber-500/25 text-amber-200"} font-bold px-3 py-1">${ready ? "樣本足夠 · 即時報告" : "樣本累積中（預覽）"}</span>
-          </div>
-        </div>
-        ${body}
-      `;
-    }
-
-    function metric(title, value, sub, color) {
-      return `<div class="rounded-2xl border border-white/10 bg-ink-800 p-5">
-        <div class="text-xs text-slate-400">${title}</div>
-        <div class="text-3xl font-black mt-1 ${color}">${value}</div>
-        <div class="text-xs text-slate-400 mt-1">${sub}</div>
-      </div>`;
     }
 
     function drawCharts() {
-      if (typeof Chart === "undefined" || !state.analyzer || !state.analyzer.radar) return;
       const a = state.analyzer;
-      const grid = "rgba(148,163,184,.18)";
-      const ticks = "#94a3b8";
+      if (!a || !a.radar) return;
+      const radarEl = $("radarChart"), lineEl = $("lineChart");
+      if (!radarEl || !lineEl) return;
+      if (typeof Chart === "undefined") {
+        [radarEl, lineEl].forEach(el => { el.parentElement.innerHTML = '<p class="muted" style="padding-top:40px;text-align:center">圖表元件需要網路才能載入，數字分析不受影響。</p>'; });
+        return;
+      }
       if (state.charts.radar) state.charts.radar.destroy();
       if (state.charts.line) state.charts.line.destroy();
-      const radarEl = document.getElementById("radarChart");
-      const lineEl = document.getElementById("lineChart");
-      if (!radarEl || !lineEl) return;
-
+      Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+      Chart.defaults.font.size = 13;
+      const grid = "rgba(176,198,186,.16)", tick = "#b0c6ba";
       state.charts.radar = new Chart(radarEl, {
         type: "radar",
-        data: {
-          labels: a.radar.labels,
-          datasets: [
-            { label: state.player.username, data: a.radar.player, borderColor: "#1dd48a", backgroundColor: "rgba(29,212,138,.25)", pointBackgroundColor: "#f5d06a" },
-            { label: "場均 TAG", data: a.radar.benchmark_tag, borderColor: "#64748b", backgroundColor: "rgba(100,116,139,.12)" }
-          ]
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: ticks } } },
-          scales: { r: { angleLines: { color: grid }, grid: { color: grid }, pointLabels: { color: ticks }, ticks: { display: false }, suggestedMin: 0, suggestedMax: 100 } }
-        }
+        data: { labels: a.radar.labels, datasets: [
+          { label: state.player.username, data: a.radar.player, borderColor: "#e2a93b", backgroundColor: "rgba(226,169,59,.22)", pointBackgroundColor: "#e2a93b", borderWidth: 2 },
+          { label: "穩健型玩家", data: a.radar.benchmark_tag, borderColor: "#9cc8f0", backgroundColor: "rgba(156,200,240,.08)", borderDash: [6, 4], pointRadius: 0, borderWidth: 2 }
+        ] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: tick } } },
+          scales: { r: { angleLines: { color: grid }, grid: { color: grid }, pointLabels: { color: "#f3eee2", font: { size: 13 } }, ticks: { display: false }, suggestedMin: 0, suggestedMax: 100 } } }
       });
-
       state.charts.line = new Chart(lineEl, {
         type: "line",
-        data: {
-          labels: a.trend.map(t => t.index),
-          datasets: [{
-            label: "累積盈虧 ($)",
-            data: a.trend.map(t => t.cumulative),
-            borderColor: "#e8b84a",
-            backgroundColor: "rgba(232,184,74,.15)",
-            fill: true, tension: 0.25, pointRadius: 1.5
-          }]
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: ticks } } },
-          scales: {
-            x: { ticks: { color: ticks, maxTicksLimit: 10 }, grid: { color: grid }, title: { display: true, text: "局數", color: ticks } },
-            y: { ticks: { color: ticks }, grid: { color: grid }, title: { display: true, text: "籌碼", color: ticks } }
-          }
-        }
+        data: { labels: a.trend.map(t => t.index), datasets: [{ label: "累計盈虧", data: a.trend.map(t => t.cumulative), borderColor: "#e2a93b", backgroundColor: "rgba(226,169,59,.12)", fill: true, tension: .25, pointRadius: 0, borderWidth: 2 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${signed(c.parsed.y)}` } } },
+          scales: { x: { ticks: { color: tick, maxTicksLimit: 8 }, grid: { display: false }, title: { display: true, text: "第幾手", color: tick } },
+            y: { ticks: { color: tick, callback: (v) => signed(v) }, grid: { color: grid } } } }
       });
     }
 
-    /* ========== 管理員後台 ========== */
+    /* ---------- 管理後台 ---------- */
     async function loadAdmin() {
-      try {
-        state.adminData = await api("/api/admin/overview");
-      } catch (e) {
-        showBanner(e.message, true);
-        return;
-      }
+      const view = $("view-admin");
+      if (!state.adminData) view.innerHTML = loadingHtml("正在載入後台資料…");
+      try { state.adminData = await api("/api/admin/overview"); }
+      catch (e) { view.innerHTML = `<div class="panel empty"><h2>無法進入管理後台</h2><p>${esc(e.message)}</p></div>`; return; }
       const d = state.adminData;
-      document.getElementById("view-admin").innerHTML = `
-        <div class="grid md:grid-cols-3 gap-4">
-          ${metric("註冊玩家數", d.players.length, "SQLite players 表", "text-emerald-300")}
-          ${metric("總對局紀錄數", d.total_hands, "SQLite hand_histories 表", "text-gold-400")}
-          ${metric("異常警示事件", d.anomalies.length, "自動風控掃描", d.anomalies.length ? "text-rose-300" : "text-sky-300")}
-        </div>
-        ${d.anomalies.length ? `<div class="rounded-2xl border border-rose-400/30 bg-rose-500/10 p-4 space-y-2">
-          <div class="font-semibold text-rose-300 text-sm">異常行為偵測警示</div>
-          ${d.anomalies.map(an => `<div class="text-sm text-slate-200">• <b>${esc(an.username)}</b> [${esc(an.type)}]：${esc(an.detail)}</div>`).join("")}
-        </div>` : ""}
-        <div class="rounded-2xl border border-white/10 bg-ink-800 p-5 overflow-x-auto">
-          <h3 class="font-semibold mb-3">玩家帳號與籌碼管理</h3>
-          <table class="w-full text-sm text-left">
-            <thead class="text-xs text-slate-400 border-b border-white/10">
-              <tr><th class="py-2">ID</th><th>帳號</th><th>角色</th><th>籌碼餘額</th><th>已玩局數</th><th class="text-right">調整籌碼</th></tr>
-            </thead>
-            <tbody class="divide-y divide-white/5">
-              ${d.players.map(p => `<tr>
-                <td class="py-2.5 font-mono text-gold-400">${esc(p.player_id)}</td>
-                <td class="font-semibold">${esc(p.username)}</td>
-                <td class="text-xs text-slate-400">${p.is_admin ? "管理員" : "玩家"}</td>
-                <td class="font-mono">${fmt(p.chips)}</td>
-                <td>${p.hands_played}</td>
-                <td class="text-right space-x-1.5">
-                  <button onclick="adminAdjust('${p.player_id}', 1000)" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs hover:bg-emerald-500/30">+$1,000</button>
-                  <button onclick="adminAdjust('${p.player_id}', -1000)" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-xs hover:bg-rose-500/30">-$1,000</button>
-                </td>
-              </tr>`).join("")}
-            </tbody>
-          </table>
-        </div>
-        <div class="rounded-2xl border border-white/10 bg-ink-800 p-5">
-          <h3 class="font-semibold mb-3">近期籌碼異動紀錄（chip_logs）</h3>
-          <div class="space-y-1.5 max-h-60 overflow-y-auto text-xs font-mono">
-            ${d.recent_chip_logs.map(l => `<div class="flex justify-between gap-2 bg-ink-900/60 px-3 py-1.5 rounded-lg">
-              <span>${esc(l.username || l.player_id)} · ${esc(l.reason)}</span>
-              <span class="${l.delta >= 0 ? "text-emerald-300" : "text-rose-300"}">${l.delta >= 0 ? "+" : ""}${l.delta} (餘額 $${l.balance_after.toLocaleString()})</span>
-            </div>`).join("")}
+      view.innerHTML = `
+        <h1 style="margin-bottom:16px">管理後台</h1>
+        <div class="stack">
+          <div class="grid metrics">
+            <div class="panel metric"><div class="lbl">玩家</div><div class="val num">${d.players.length}</div></div>
+            <div class="panel metric"><div class="lbl">已記錄牌局</div><div class="val num">${d.total_hands}</div></div>
+            <div class="panel metric"><div class="lbl">牌桌</div><div class="val num">${d.total_rooms}</div></div>
+            <div class="panel metric"><div class="lbl">待處理警示</div><div class="val num ${d.anomalies.length ? "loss" : "win"}">${d.anomalies.length}</div></div>
           </div>
-        </div>
-      `;
+          <div class="panel">
+            <div class="panel-title"><h2>異常警示</h2><span class="muted" style="font-size:14px">籌碼超過 $40,000，或單手輸贏超過 $2,000 達 3 次</span></div>
+            ${d.anomalies.length ? `<div class="alert-list">${d.anomalies.map(an => `<div class="alert">${ICON.warn}<div><b>${esc(an.username)}</b>：${esc(an.type)}<div class="muted" style="font-size:14px">${esc(an.detail)}</div></div></div>`).join("")}</div>`
+              : '<p class="muted">目前沒有需要處理的帳號。</p>'}
+          </div>
+          <div class="panel">
+            <div class="panel-title"><h2>玩家與籌碼</h2><span class="muted" style="font-size:14px">每次調整都會記入異動紀錄</span></div>
+            <div class="scroll-x"><table class="data">
+              <thead><tr><th>玩家</th><th>ID</th><th>身分</th><th class="r">籌碼</th><th class="r">已打手數</th><th class="r">調整</th></tr></thead>
+              <tbody>${d.players.map(p => `<tr>
+                <td><b>${esc(p.username)}</b></td><td class="muted">${esc(p.player_id)}</td><td>${p.is_admin ? "管理員" : "玩家"}</td>
+                <td class="r num">${fmt(p.chips)}</td><td class="r">${p.hands_played}</td>
+                <td class="r" style="white-space:nowrap"><button class="btn btn-sm" onclick="adminAdjust('${esc(p.player_id)}', 1000)" aria-label="${esc(p.username)} 加 1000">+1,000</button>
+                  <button class="btn btn-sm" onclick="adminAdjust('${esc(p.player_id)}', -1000)" aria-label="${esc(p.username)} 扣 1000">−1,000</button></td></tr>`).join("")}</tbody>
+            </table></div>
+          </div>
+          <div class="panel">
+            <div class="panel-title"><h2>最近的籌碼異動</h2><span class="muted" style="font-size:14px">最新 ${d.recent_chip_logs.length} 筆</span></div>
+            <div class="scroll-x"><table class="data">
+              <thead><tr><th>玩家</th><th>原因</th><th class="r">變動</th><th class="r">變動後餘額</th></tr></thead>
+              <tbody>${d.recent_chip_logs.map(l => `<tr><td>${esc(l.username || l.player_id)}</td><td class="muted">${esc(l.reason)}</td>
+                <td class="r num ${l.delta >= 0 ? "win" : "loss"}">${signed(l.delta)}</td><td class="r num">${fmt(l.balance_after)}</td></tr>`).join("")}</tbody>
+            </table></div>
+          </div>
+        </div>`;
     }
 
     async function adminAdjust(player_id, delta) {
-      try {
-        await api("/api/admin/adjust-chips", {
-          method: "POST",
-          body: JSON.stringify({ player_id, delta, reason: `管理員調整 ${delta > 0 ? "+" : ""}${delta}` })
-        });
-        showBanner(`已調整籌碼 ${delta > 0 ? "+" : ""}${delta}`);
-        await loadAdmin();
-      } catch (e) {
-        showBanner(e.message, true);
-      }
+      const p = state.adminData && state.adminData.players.find(x => x.player_id === player_id);
+      const run = async () => {
+        try {
+          await api("/api/admin/adjust-chips", { method: "POST", body: JSON.stringify({ player_id, delta, reason: `管理員調整 ${delta > 0 ? "+" : ""}${delta}` }) });
+          showBanner(`已將 ${p ? p.username : player_id} 的籌碼 ${signed(delta)}`);
+          await loadAdmin();
+        } catch (e) { showBanner(e.message, true); }
+      };
+      if (delta < 0) confirmModal({ title: `從 ${p ? p.username : player_id} 扣除 ${fmt(-delta)}？`, body: `扣除後餘額為 ${fmt((p ? p.chips : 0) + delta)}，這筆會記入異動紀錄。`, confirmLabel: "確定扣除", danger: true, onConfirm: run });
+      else await run();
     }
 
-    /* ========== 啟動 ========== */
+    /* ---------- 鍵盤操作 ---------- */
+    document.addEventListener("keydown", (e) => {
+      if (modalOpen()) {
+        if (e.key === "Escape") { e.preventDefault(); closeModal(); }
+        if (e.key === "Tab") {
+          const f = [...$("modalRoot").querySelectorAll("button, input, summary, [href]")].filter(x => !x.disabled);
+          if (!f.length) return;
+          if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+          else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+        }
+        return;
+      }
+      const t = e.target;
+      if (t.matches && t.matches("input, textarea, select") && t.type !== "range") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (state.tab === "game" && state.game && state.game.is_my_turn && state.game.status === "playing") {
+        if (k === "f") { e.preventDefault(); sendAction("fold"); }
+        else if (k === "c") { e.preventDefault(); sendAction(state.game.to_call > 0 ? "call" : "check"); }
+        else if (k === "r") { e.preventDefault(); sendAction("raise", state.raiseAmount); }
+        else if (k === "a") { e.preventDefault(); confirmAllin(); }
+      }
+      if (state.tab === "history" && state.hands.length && t.type !== "range") {
+        if (e.key === "ArrowRight") { e.preventDefault(); stepReplay(1); }
+        else if (e.key === "ArrowLeft") { e.preventDefault(); stepReplay(-1); }
+        else if (e.key === " " && !(t.matches && t.matches("button"))) { e.preventDefault(); toggleReplayPlay(); }
+      }
+    });
+
+    /* ---------- 啟動 ---------- */
     async function boot() {
       if (state.token) {
-        try {
-          const me = await api("/api/auth/me");
-          state.player = me.player;
-        } catch {
-          state.token = null;
-          localStorage.removeItem("aceforge_token");
-        }
+        try { const me = await api("/api/auth/me"); state.player = me.player; }
+        catch { state.token = null; localStorage.removeItem("aceforge_token"); }
       }
       renderTabs();
       await loadRooms();
-      if (!state.player) {
-        // Auto-open quick demo login prompt on first visit
-        openAuthModal("login");
-      }
+      if (!state.player) openAuthModal("login");
     }
     boot();
   </script>
